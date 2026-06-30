@@ -1,0 +1,1892 @@
+/**
+ * ╔══════════════════════════════════════════════════════════════════╗
+ * ║   MATUNDA LUXURY MALL — PHASE 2                                  ║
+ * ║   Restaurant & Smart QR Ordering System                          ║
+ * ║                                                                  ║
+ * ║   Views:                                                         ║
+ * ║   · Restaurant Directory   — browse all 6 outlets                ║
+ * ║   · Restaurant Detail      — full menu, gallery, reservation     ║
+ * ║   · QR Table Ordering      — customer scans QR → orders          ║
+ * ║   · Kitchen Dashboard      — real-time incoming orders           ║
+ * ║   · Waiter Dashboard       — table overview, status updates      ║
+ * ║   · Manager Dashboard      — revenue, popular items, peak hours  ║
+ * ║                                                                  ║
+ * ║   Design: dark-gold luxury · glassmorphism · micro-interactions  ║
+ * ╚══════════════════════════════════════════════════════════════════╝
+ */
+
+import { useState, useEffect, useRef, useCallback, createContext, useContext } from "react";
+
+// ─────────────────────────────────────────────────────────────
+// TOKENS
+// ─────────────────────────────────────────────────────────────
+const GOLD       = "#C9A84C";
+const GOLD_LT    = "#E8C97A";
+const GOLD_DK    = "#9A7730";
+const EMERALD    = "#059669";
+const EMERALD_LT = "#10B981";
+const RED        = "#EF4444";
+const AMBER      = "#F59E0B";
+const PURPLE     = "#8B5CF6";
+const BLUE       = "#38BDF8";
+
+const DARK = {
+  bg:         "#0A0A0A",
+  surface:    "#111111",
+  surfaceAlt: "#161616",
+  card:       "rgba(255,255,255,0.038)",
+  text:       "#F7F5EF",
+  muted:      "#7A7A7A",
+  border:     "rgba(201,168,76,0.16)",
+};
+
+// ─────────────────────────────────────────────────────────────
+// GLOBAL STYLES
+// ─────────────────────────────────────────────────────────────
+const GLOBAL_CSS = `
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  body { background: #0A0A0A; }
+  input, textarea, select, button { font-family: inherit; }
+
+  @keyframes fadeUp   { from { opacity:0; transform:translateY(24px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes fadeIn   { from { opacity:0; } to { opacity:1; } }
+  @keyframes slideIn  { from { opacity:0; transform:translateX(40px); } to { opacity:1; transform:translateX(0); } }
+  @keyframes pulse2   { 0%,100%{opacity:1;} 50%{opacity:.45;} }
+  @keyframes spin     { to { transform:rotate(360deg); } }
+  @keyframes tickIn   { from{transform:scale(.5);opacity:0;} to{transform:scale(1);opacity:1;} }
+  @keyframes badgePop { 0%{transform:scale(1);} 50%{transform:scale(1.35);} 100%{transform:scale(1);} }
+  @keyframes waPulse  { 0%,100%{box-shadow:0 0 0 0 rgba(37,211,102,.5);} 60%{box-shadow:0 0 0 14px rgba(37,211,102,0);} }
+  @keyframes shimmer  {
+    0%   { background-position:-600px 0; }
+    100% { background-position: 600px 0; }
+  }
+
+  ::-webkit-scrollbar       { width:6px; height:6px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:${GOLD}44; border-radius:3px; }
+
+  .p2-fade-up  { animation: fadeUp  .55s cubic-bezier(.22,1,.36,1) both; }
+  .p2-slide-in { animation: slideIn .45s cubic-bezier(.22,1,.36,1) both; }
+  .p2-fade-in  { animation: fadeIn  .4s ease both; }
+
+  @media (max-width:760px) {
+    .p2-hide-mobile { display:none !important; }
+    .p2-show-mobile { display:flex !important; }
+  }
+  @media (min-width:761px) {
+    .p2-show-mobile { display:none !important; }
+  }
+`;
+
+// ─────────────────────────────────────────────────────────────
+// DATA
+// ─────────────────────────────────────────────────────────────
+const RESTAURANTS = [
+  {
+    id: "ivory",
+    name: "The Ivory",
+    tagline: "Modern Continental cuisine at altitude",
+    cuisine: "Continental · Fine Dining",
+    floor: "First Floor",
+    priceRange: "Ksh 2 000 – 6 000",
+    rating: 4.9,
+    reviews: 382,
+    open: true,
+    openHours: "12:00 PM – 11:00 PM",
+    tables: 18,
+    emoji: "🍷",
+    accent: GOLD,
+    gradient: "linear-gradient(135deg,#1a1206,#0e0e00)",
+    description: "An elevated dining experience inspired by East Africa's finest ingredients and European technique. Floor-to-ceiling windows, a curated wine cellar, and a tasting menu that changes weekly.",
+    specialties: ["Wagyu Tenderloin","Lobster Bisque","Pan-seared Duck"],
+    tags: ["Fine Dining","Wine Bar","Private Dining","Tasting Menu"],
+  },
+  {
+    id: "swahili",
+    name: "Swahili Spice",
+    tagline: "Coastal flavours from Mombasa to Malindi",
+    cuisine: "Swahili · Coastal",
+    floor: "First Floor",
+    priceRange: "Ksh 800 – 2 500",
+    rating: 4.8,
+    reviews: 541,
+    open: true,
+    openHours: "10:00 AM – 10:30 PM",
+    tables: 24,
+    emoji: "🌶️",
+    accent: EMERALD_LT,
+    gradient: "linear-gradient(135deg,#0a1a10,#0e1a08)",
+    description: "Authentic coastal Kenyan cuisine made with spices ground in-house each morning. The fish curry, pilau rice, and tamarind prawns have their own loyal following.",
+    specialties: ["Fish Curry","Tamarind Prawns","Pilau Rice"],
+    tags: ["Halal","Family Friendly","Takeaway","Catering"],
+  },
+  {
+    id: "grill",
+    name: "Nairobi Grill",
+    tagline: "Fire, smoke, and serious Kenyan beef",
+    cuisine: "BBQ · Grills",
+    floor: "First Floor",
+    priceRange: "Ksh 1 200 – 3 500",
+    rating: 4.7,
+    reviews: 614,
+    open: true,
+    openHours: "11:00 AM – 11:00 PM",
+    tables: 30,
+    emoji: "🔥",
+    accent: RED,
+    gradient: "linear-gradient(135deg,#1a0800,#1a0e00)",
+    description: "The city's best open-flame grill. Sourcing direct from Laikipia ranches — every cut is dry-aged on-site. The nyama choma platter feeds four and has never disappointed.",
+    specialties: ["Nyama Choma Platter","Wagyu Burger","Grilled Tilapia"],
+    tags: ["Outdoor Seating","Halal","Group Bookings","Takeaway"],
+  },
+  {
+    id: "sakura",
+    name: "Sakura",
+    tagline: "Japanese precision, Nairobi heart",
+    cuisine: "Japanese · Sushi",
+    floor: "First Floor",
+    priceRange: "Ksh 1 500 – 4 000",
+    rating: 4.8,
+    reviews: 298,
+    open: true,
+    openHours: "12:00 PM – 10:30 PM",
+    tables: 16,
+    emoji: "🍣",
+    accent: BLUE,
+    gradient: "linear-gradient(135deg,#08101a,#0a0818)",
+    description: "Nairobi's most authentic Japanese kitchen. The head chef trained in Osaka for 8 years. Daily fish deliveries, hand-rolled nigiri, and a sake menu curated for the Kenyan palate.",
+    specialties: ["Omakase Set","Dragon Roll","Wagyu Tataki"],
+    tags: ["Sushi Bar","Sake Menu","Vegetarian Options","Reservations Required"],
+  },
+  {
+    id: "cafe",
+    name: "Café Matunda",
+    tagline: "All-day coffee, light bites & good vibes",
+    cuisine: "Café · Pastries",
+    floor: "Ground Floor",
+    priceRange: "Ksh 350 – 1 200",
+    rating: 4.6,
+    reviews: 887,
+    open: true,
+    openHours: "7:00 AM – 10:00 PM",
+    tables: 22,
+    emoji: "☕",
+    accent: AMBER,
+    gradient: "linear-gradient(135deg,#1a1000,#120e06)",
+    description: "The social heart of Matunda. Great espresso, handmade pastries, avocado toast, and the city's best iced matcha latte. A work-friendly space with power points at every table.",
+    specialties: ["Cold Brew Flight","Avocado Toast","Cardamom Latte"],
+    tags: ["WiFi","All Day Breakfast","Vegan Options","Work-Friendly"],
+  },
+  {
+    id: "italia",
+    name: "Bella Italia",
+    tagline: "Naples brought to Westlands",
+    cuisine: "Italian · Pizza",
+    floor: "First Floor",
+    priceRange: "Ksh 1 000 – 3 000",
+    rating: 4.7,
+    reviews: 423,
+    open: false,
+    openHours: "1:00 PM – 11:00 PM",
+    tables: 28,
+    emoji: "🍕",
+    accent: PURPLE,
+    gradient: "linear-gradient(135deg,#0e0a18,#100a14)",
+    description: "Wood-fired Neapolitan pizza with imported 00 flour and San Marzano tomatoes. The pasta is hand-rolled daily and the tiramisu is made fresh every two hours.",
+    specialties: ["Margherita DOC","Truffle Pasta","Tiramisu"],
+    tags: ["Vegetarian","Kids Menu","Delivery","Romantic Dining"],
+  },
+];
+
+// Full menu data per restaurant
+const MENU_DATA = {
+  ivory: {
+    categories: ["Today's Menu","Starters","Mains","Grills","Desserts","Wine & Drinks"],
+    items: [
+      // Today's Menu
+      { id:"iv1",  cat:"Today's Menu",   name:"Chef's Tasting (5 courses)",  price:6500, popular:true,  new:true,  desc:"Seasonal ingredients, paired with 3 wines. Menu changes weekly.", emoji:"👨‍🍳", cal:820  },
+      { id:"iv2",  cat:"Today's Menu",   name:"Slow-Roast Lamb Shoulder",    price:3800, popular:true,  new:false, desc:"12-hour cook, harissa butter, couscous, charred aubergine.",    emoji:"🥩", cal:740  },
+      // Starters
+      { id:"iv3",  cat:"Starters",       name:"Lobster Bisque",              price:2800, popular:true,  new:false, desc:"Fresh lobster, cognac cream, chive oil, sourdough crostini.",   emoji:"🦞", cal:380  },
+      { id:"iv4",  cat:"Starters",       name:"Burrata & Heirloom Tomato",   price:1800, popular:false, new:false, desc:"Italian burrata, Kenyan heirloom tomatoes, aged balsamic.",     emoji:"🍅", cal:290  },
+      { id:"iv5",  cat:"Starters",       name:"Tuna Tartare",                price:2200, popular:false, new:true,  desc:"Yellow-fin tuna, avocado, sesame, yuzu dressing, crisp wontons.",emoji:"🐟",cal:210  },
+      // Mains
+      { id:"iv6",  cat:"Mains",          name:"Pan-Seared Duck Breast",      price:3600, popular:true,  new:false, desc:"Cherry jus, dauphinoise potato, wilted spinach, duck crisp.",   emoji:"🦆", cal:620  },
+      { id:"iv7",  cat:"Mains",          name:"Grilled Sea Bass",            price:3200, popular:false, new:false, desc:"Lemon beurre blanc, capers, baby fennel, saffron risotto.",     emoji:"🐠", cal:510  },
+      { id:"iv8",  cat:"Mains",          name:"Mushroom Wellington (V)",     price:2600, popular:false, new:false, desc:"Wild mushroom duxelles, puff pastry, red wine jus.",            emoji:"🍄", cal:680  },
+      // Grills
+      { id:"iv9",  cat:"Grills",         name:"Wagyu Tenderloin 200g",       price:5800, popular:true,  new:false, desc:"Grade A5 Wagyu, truffle butter, charred broccolini, au jus.",  emoji:"🥩", cal:880  },
+      { id:"iv10", cat:"Grills",         name:"Tomahawk Steak 1kg",          price:8500, popular:false, new:false, desc:"For two. Dry-aged 28 days, chimichurri, triple-cooked chips.",  emoji:"🍖", cal:1200 },
+      // Desserts
+      { id:"iv11", cat:"Desserts",       name:"Chocolate Fondant",           price:1200, popular:true,  new:false, desc:"Valrhona 70%, vanilla bean ice cream, salted caramel.",        emoji:"🍫", cal:540  },
+      { id:"iv12", cat:"Desserts",       name:"Mango & Passion Panna Cotta", price:950,  popular:false, new:false, desc:"Set cream, mango compote, passion fruit gel, coconut tuile.",  emoji:"🥭", cal:310  },
+      // Drinks
+      { id:"iv13", cat:"Wine & Drinks",  name:"House Red (Glass)",           price:850,  popular:false, new:false, desc:"South African Cabernet Sauvignon, 2021.",                      emoji:"🍷", cal:130  },
+      { id:"iv14", cat:"Wine & Drinks",  name:"Champagne (Flute)",           price:2200, popular:false, new:false, desc:"Moët & Chandon Impérial Brut.",                                emoji:"🥂", cal:90   },
+      { id:"iv15", cat:"Wine & Drinks",  name:"Signature Cocktail",          price:1400, popular:true,  new:false, desc:"Ivory Rose — gin, lychee, elderflower, prosecco.",             emoji:"🍸", cal:180  },
+    ],
+  },
+  swahili: {
+    categories: ["Today's Specials","Starters","Rice & Biryani","Seafood","Grills","Beverages"],
+    items: [
+      { id:"sw1",  cat:"Today's Specials",  name:"Full Coastal Spread",      price:3200, popular:true,  new:true,  desc:"Pilau, fish curry, kachumbari, chapati & dessert. For two.",   emoji:"🍱", cal:1100 },
+      { id:"sw2",  cat:"Today's Specials",  name:"Chef's Fish of the Day",   price:1800, popular:true,  new:false, desc:"Market fish, coastal spice rub, coconut milk, basmati.",       emoji:"🐟", cal:620  },
+      { id:"sw3",  cat:"Starters",          name:"Samosa (4 pcs)",           price:450,  popular:true,  new:false, desc:"Spiced minced beef, house-made pastry, tamarind dip.",         emoji:"🥟", cal:320  },
+      { id:"sw4",  cat:"Starters",          name:"Kachumbari Salad",         price:380,  popular:false, new:false, desc:"Tomato, onion, coriander, lime, green chilli.",                emoji:"🥗", cal:90   },
+      { id:"sw5",  cat:"Rice & Biryani",    name:"Chicken Biryani",          price:1200, popular:true,  new:false, desc:"Fragrant basmati, whole spices, caramelised onion, raita.",    emoji:"🍚", cal:780  },
+      { id:"sw6",  cat:"Rice & Biryani",    name:"Vegetable Pilau",          price:850,  popular:false, new:false, desc:"Long grain rice, pilau masala, mixed vegetables, achaar.",     emoji:"🍛", cal:490  },
+      { id:"sw7",  cat:"Seafood",           name:"Tamarind King Prawns",     price:2200, popular:true,  new:false, desc:"8 large prawns, tamarind glaze, coriander, garlic naan.",      emoji:"🦐", cal:420  },
+      { id:"sw8",  cat:"Seafood",           name:"Swahili Fish Curry",       price:1650, popular:true,  new:false, desc:"Tilapia, coconut milk, pilau spice, served with rice.",        emoji:"🐠", cal:580  },
+      { id:"sw9",  cat:"Grills",            name:"Mishkaki (10 pcs)",        price:1400, popular:true,  new:false, desc:"Marinated beef skewers, grilled over charcoal, served with kachumbari.",emoji:"🍢",cal:640},
+      { id:"sw10", cat:"Beverages",         name:"Madafu (Coconut Water)",   price:350,  popular:true,  new:false, desc:"Fresh young coconut, poured tableside.",                       emoji:"🥥", cal:45   },
+      { id:"sw11", cat:"Beverages",         name:"Tangawizi Lemonade",       price:420,  popular:false, new:false, desc:"Fresh ginger, lemon, honey, sparkling water.",                emoji:"🍋", cal:80   },
+    ],
+  },
+  grill: {
+    categories: ["Today's Cuts","Starters","Nyama Choma","Burgers","Sides","Drinks"],
+    items: [
+      { id:"gr1",  cat:"Today's Cuts",   name:"Laikipia Ribeye 300g",      price:3800, popular:true,  new:true,  desc:"Dry-aged 21 days, Laikipia ranch, chips & chimichurri.",       emoji:"🥩", cal:920  },
+      { id:"gr2",  cat:"Today's Cuts",   name:"Tomahawk for Two",          price:7200, popular:true,  new:false, desc:"Massive bone-in rib, flame-grilled, served sharing-style.",     emoji:"🍖", cal:1800 },
+      { id:"gr3",  cat:"Starters",       name:"Chicken Wings (8 pcs)",     price:950,  popular:true,  new:false, desc:"Smoked, glazed in house BBQ sauce, blue cheese dip.",          emoji:"🍗", cal:580  },
+      { id:"gr4",  cat:"Starters",       name:"Grilled Corn Ribs",         price:600,  popular:false, new:false, desc:"Kenyan sweet corn, chilli butter, cotija, lime.",              emoji:"🌽", cal:280  },
+      { id:"gr5",  cat:"Nyama Choma",    name:"Goat Choma (500g)",         price:1800, popular:true,  new:false, desc:"Slow-roasted over wood, kachumbari, ugali on the side.",       emoji:"🐐", cal:740  },
+      { id:"gr6",  cat:"Nyama Choma",    name:"Full Choma Platter",        price:5200, popular:true,  new:false, desc:"Goat, beef & chicken, feeds 4, all the sides included.",        emoji:"🍽️", cal:2400 },
+      { id:"gr7",  cat:"Burgers",        name:"Wagyu Smash Burger",        price:2200, popular:true,  new:false, desc:"200g Wagyu patty, truffle aioli, caramelised onion, brioche.", emoji:"🍔", cal:820  },
+      { id:"gr8",  cat:"Burgers",        name:"Mushroom & Brie (V)",       price:1600, popular:false, new:false, desc:"Portobello, brie, caramelised onion, house relish.",           emoji:"🍄", cal:610  },
+      { id:"gr9",  cat:"Sides",          name:"Triple-Cooked Chips",       price:500,  popular:true,  new:false, desc:"Beef-dripping chips, garlic salt, house ketchup.",             emoji:"🍟", cal:380  },
+      { id:"gr10", cat:"Sides",          name:"Grilled Maize",             price:300,  popular:false, new:false, desc:"Kenyan street-style, butter & chilli.",                        emoji:"🌽", cal:160  },
+      { id:"gr11", cat:"Drinks",         name:"Craft Beer (500ml)",        price:550,  popular:true,  new:false, desc:"Rotating local craft tap — ask your waiter for today's.",      emoji:"🍺", cal:165  },
+      { id:"gr12", cat:"Drinks",         name:"Kenyan Cider (330ml)",      price:480,  popular:false, new:false, desc:"Savanna Dry or Hunters Gold.",                                emoji:"🍎", cal:120  },
+    ],
+  },
+  sakura: {
+    categories: ["Chef's Omakase","Nigiri & Sashimi","Maki Rolls","Hot Dishes","Desserts","Sake & Drinks"],
+    items: [
+      { id:"sk1",  cat:"Chef's Omakase",     name:"Omakase Set (7 courses)",   price:6500, popular:true,  new:false, desc:"Chef's daily selection. Minimum 2 guests. Reservation required.", emoji:"🎌", cal:780  },
+      { id:"sk2",  cat:"Chef's Omakase",     name:"Premium Sashimi Board",     price:3800, popular:true,  new:false, desc:"12 pieces: tuna, salmon, yellowtail, sea bass, daily fish.",   emoji:"🐟", cal:320  },
+      { id:"sk3",  cat:"Nigiri & Sashimi",   name:"Salmon Nigiri (2 pcs)",     price:680,  popular:true,  new:false, desc:"Norwegian salmon, seasoned shari, wasabi.",                   emoji:"🍣", cal:140  },
+      { id:"sk4",  cat:"Nigiri & Sashimi",   name:"Wagyu Tataki (5 slices)",   price:2800, popular:true,  new:true,  desc:"A5 Wagyu, ponzu gel, crispy shallots, micro herbs.",          emoji:"🥩", cal:390  },
+      { id:"sk5",  cat:"Nigiri & Sashimi",   name:"Tuna Sashimi (6 pcs)",      price:1800, popular:false, new:false, desc:"Atlantic bluefin, soy, wasabi, pickled ginger.",              emoji:"🐠", cal:190  },
+      { id:"sk6",  cat:"Maki Rolls",         name:"Dragon Roll (8 pcs)",       price:2200, popular:true,  new:false, desc:"Prawn tempura, avocado, cucumber, spicy mayo, eel sauce.",    emoji:"🐉", cal:480  },
+      { id:"sk7",  cat:"Maki Rolls",         name:"Volcano Roll (8 pcs)",      price:1800, popular:true,  new:false, desc:"Spicy tuna, cream cheese, jalapeño, sriracha drizzle.",       emoji:"🌋", cal:520  },
+      { id:"sk8",  cat:"Maki Rolls",         name:"Avocado & Cucumber (V)",    price:950,  popular:false, new:false, desc:"Clean, fresh, seasoned rice. Vegan friendly.",                emoji:"🥑", cal:260  },
+      { id:"sk9",  cat:"Hot Dishes",         name:"Tonkotsu Ramen",            price:1600, popular:true,  new:false, desc:"18-hour pork bone broth, chashu, soft egg, nori, bamboo.",    emoji:"🍜", cal:680  },
+      { id:"sk10", cat:"Hot Dishes",         name:"Chicken Katsu Curry",       price:1400, popular:false, new:false, desc:"Panko chicken, Japanese curry sauce, steamed rice, pickles.", emoji:"🍛", cal:720  },
+      { id:"sk11", cat:"Desserts",           name:"Mochi Ice Cream (3 pcs)",   price:850,  popular:true,  new:false, desc:"Matcha, mango, and black sesame. House-made.",                emoji:"🍡", cal:360  },
+      { id:"sk12", cat:"Sake & Drinks",      name:"Premium Sake (180ml)",      price:1800, popular:false, new:false, desc:"Dassai 39 junmai daiginjo. Served chilled.",                  emoji:"🍶", cal:110  },
+      { id:"sk13", cat:"Sake & Drinks",      name:"Japanese Whisky Hi-ball",   price:1200, popular:true,  new:false, desc:"Suntory Toki, soda, twist of yuzu.",                          emoji:"🥃", cal:140  },
+    ],
+  },
+  cafe: {
+    categories: ["Breakfast","Pastries & Bakes","Sandwiches","Light Meals","Hot Drinks","Cold Drinks"],
+    items: [
+      { id:"ca1",  cat:"Breakfast",     name:"Full Matunda Breakfast",    price:1200, popular:true,  new:false, desc:"Eggs 3 ways, avocado, sourdough, bacon, roasted tomato.",    emoji:"🍳", cal:820  },
+      { id:"ca2",  cat:"Breakfast",     name:"Avocado Toast",             price:750,  popular:true,  new:false, desc:"Sourdough, smashed avocado, poached egg, chilli flakes.",    emoji:"🥑", cal:480  },
+      { id:"ca3",  cat:"Breakfast",     name:"Açaí Bowl",                 price:850,  popular:false, new:true,  desc:"Açaí, banana, granola, honey, seasonal fruits.",             emoji:"🫐", cal:420  },
+      { id:"ca4",  cat:"Pastries & Bakes", name:"Butter Croissant",      price:280,  popular:true,  new:false, desc:"French-style, laminated daily in-house, buttery and flaky.", emoji:"🥐", cal:290  },
+      { id:"ca5",  cat:"Pastries & Bakes", name:"Cardamom Knot",         price:320,  popular:true,  new:false, desc:"Swedish-style, cardamom-spiced, glazed with pearl sugar.",    emoji:"🌀", cal:310  },
+      { id:"ca6",  cat:"Pastries & Bakes", name:"Banana Loaf (slice)",   price:250,  popular:false, new:false, desc:"Kenyan banana, walnuts, cinnamon, brown butter.",             emoji:"🍌", cal:380  },
+      { id:"ca7",  cat:"Sandwiches",    name:"Club Sandwich",             price:980,  popular:true,  new:false, desc:"Triple decker — chicken, bacon, egg, lettuce, tomato.",      emoji:"🥪", cal:680  },
+      { id:"ca8",  cat:"Sandwiches",    name:"Tuna Melt",                 price:820,  popular:false, new:false, desc:"Tuna mayo, cheddar, capers, toasted sourdough.",             emoji:"🐟", cal:560  },
+      { id:"ca9",  cat:"Light Meals",   name:"Caesar Salad",              price:950,  popular:false, new:false, desc:"Romaine, house caesar, parmesan, anchovies, croutons.",      emoji:"🥗", cal:380  },
+      { id:"ca10", cat:"Light Meals",   name:"Soup of the Day",           price:650,  popular:false, new:false, desc:"Ask your barista for today's pot. Served with bread.",        emoji:"🍲", cal:280  },
+      { id:"ca11", cat:"Hot Drinks",    name:"Espresso (Single / Double)",price:280,  popular:false, new:false, desc:"Single origin Ethiopian Yirgacheffe, extracted fresh.",       emoji:"☕", cal:5    },
+      { id:"ca12", cat:"Hot Drinks",    name:"Cardamom Latte",            price:420,  popular:true,  new:false, desc:"Signature drink. Oat milk, cardamom syrup, double shot.",     emoji:"🫖", cal:180  },
+      { id:"ca13", cat:"Cold Drinks",   name:"Cold Brew Coffee (340ml)",  price:550,  popular:true,  new:false, desc:"18-hour steep, served over ice, black or with oat milk.",    emoji:"🧋", cal:15   },
+      { id:"ca14", cat:"Cold Drinks",   name:"Iced Matcha Latte",         price:580,  popular:true,  new:true,  desc:"Ceremonial grade matcha, oat milk, vanilla, over ice.",       emoji:"🍵", cal:140  },
+      { id:"ca15", cat:"Cold Drinks",   name:"Fresh Juice Flight (5)",    price:850,  popular:false, new:false, desc:"Rotating seasonal juices — today's list on the board.",       emoji:"🥤", cal:260  },
+    ],
+  },
+  italia: {
+    categories: ["Today's Pizza","Antipasti","Pasta","Pizza","Desserts","Wine & Drinks"],
+    items: [
+      { id:"it1",  cat:"Today's Pizza",  name:"Pizza del Giorno",          price:1800, popular:true,  new:true,  desc:"Chef's daily creation — ask your waiter for today's.",        emoji:"🍕", cal:720  },
+      { id:"it2",  cat:"Antipasti",      name:"Burrata (serves 2)",        price:1400, popular:true,  new:false, desc:"Fresh burrata, prosciutto, roasted peppers, pesto.",          emoji:"🧀", cal:480  },
+      { id:"it3",  cat:"Antipasti",      name:"Bruschetta al Pomodoro",    price:650,  popular:false, new:false, desc:"Sourdough, San Marzano tomatoes, fresh basil, EVOO.",         emoji:"🍅", cal:260  },
+      { id:"it4",  cat:"Antipasti",      name:"Arancini (4 pcs)",          price:780,  popular:true,  new:false, desc:"Saffron risotto balls, mozzarella centre, tomato sauce.",     emoji:"🟠", cal:420  },
+      { id:"it5",  cat:"Pasta",          name:"Tagliatelle al Tartufo",    price:2400, popular:true,  new:false, desc:"Hand-rolled tagliatelle, black truffle, parmesan, butter.",   emoji:"🍝", cal:680  },
+      { id:"it6",  cat:"Pasta",          name:"Spaghetti alla Carbonara",  price:1800, popular:true,  new:false, desc:"Guanciale, Pecorino Romano, egg yolk, black pepper. Classic.", emoji:"🍝", cal:720  },
+      { id:"it7",  cat:"Pasta",          name:"Pappardelle al Ragù",       price:1600, popular:false, new:false, desc:"Slow-braised beef, tomato, red wine, parmesan.",              emoji:"🍝", cal:640  },
+      { id:"it8",  cat:"Pizza",          name:"Margherita DOC",            price:1400, popular:true,  new:false, desc:"San Marzano, fior di latte, fresh basil. Certified DOC.",     emoji:"🍕", cal:580  },
+      { id:"it9",  cat:"Pizza",          name:"Prosciutto e Funghi",       price:1700, popular:true,  new:false, desc:"Prosciutto di Parma, portobello, truffle oil, rocket.",       emoji:"🍕", cal:640  },
+      { id:"it10", cat:"Pizza",          name:"Diavola",                   price:1600, popular:false, new:false, desc:"Spicy salami, cherry tomatoes, chilli, smoked mozzarella.",   emoji:"🌶️",cal:620  },
+      { id:"it11", cat:"Desserts",       name:"Tiramisu",                  price:950,  popular:true,  new:false, desc:"Made fresh every 2 hours. Savoiardi, mascarpone, Kahlúa.",   emoji:"🍮", cal:520  },
+      { id:"it12", cat:"Desserts",       name:"Panna Cotta",               price:780,  popular:false, new:false, desc:"Vanilla bean, seasonal berry compote, amaretti crumble.",    emoji:"🍮", cal:380  },
+      { id:"it13", cat:"Wine & Drinks",  name:"Chianti Classico (Glass)",  price:1200, popular:false, new:false, desc:"Rocca delle Macie, 2020 Tuscany.",                            emoji:"🍷", cal:120  },
+      { id:"it14", cat:"Wine & Drinks",  name:"Italian Soda",              price:480,  popular:false, new:false, desc:"Pellegrino sparkling, choice of flavoured syrup.",            emoji:"🫧", cal:90   },
+      { id:"it15", cat:"Wine & Drinks",  name:"Negroni",                   price:1400, popular:true,  new:false, desc:"Campari, Tanqueray gin, Martini Rosso.",                       emoji:"🍸", cal:190  },
+    ],
+  },
+};
+
+// Mock live order state for kitchen/waiter dashboards
+const INITIAL_ORDERS = [
+  { id:"ORD-0041", table:3,  restaurant:"swahili", items:[{name:"Tamarind King Prawns",qty:1,price:2200},{name:"Chicken Biryani",qty:2,price:1200}], status:"new",      time: Date.now() - 60000,   note:"Extra coriander please",     total:4600 },
+  { id:"ORD-0042", table:7,  restaurant:"grill",   items:[{name:"Wagyu Smash Burger",qty:2,price:2200},{name:"Triple-Cooked Chips",qty:2,price:500}], status:"preparing",time: Date.now() - 480000,  note:"",                           total:5400 },
+  { id:"ORD-0043", table:12, restaurant:"sakura",  items:[{name:"Dragon Roll",qty:1,price:2200},{name:"Tonkotsu Ramen",qty:1,price:1600},{name:"Salmon Nigiri",qty:2,price:680}], status:"ready",   time: Date.now() - 900000,  note:"Nut allergy - no sesame",    total:5160 },
+  { id:"ORD-0044", table:2,  restaurant:"cafe",    items:[{name:"Full Matunda Breakfast",qty:2,price:1200},{name:"Cardamom Latte",qty:2,price:420}], status:"delivered", time: Date.now() - 1800000, note:"",                           total:3240 },
+  { id:"ORD-0045", table:9,  restaurant:"ivory",   items:[{name:"Lobster Bisque",qty:1,price:2800},{name:"Pan-Seared Duck Breast",qty:1,price:3600}], status:"new",     time: Date.now() - 30000,   note:"Birthday table — please add candle to dessert",total:6400},
+  { id:"ORD-0046", table:5,  restaurant:"italia",  items:[{name:"Margherita DOC",qty:1,price:1400},{name:"Tagliatelle al Tartufo",qty:1,price:2400},{name:"Tiramisu",qty:2,price:950}], status:"preparing",time:Date.now()-600000,note:"",total:5700},
+];
+
+const MANAGER_STATS = {
+  todayRevenue: 284500,
+  weekRevenue:  1842000,
+  monthRevenue: 7240000,
+  orders:       { today:142, week:891, month:3640 },
+  popularItems: [
+    { name:"Wagyu Smash Burger",  orders:48, revenue:105600 },
+    { name:"Dragon Roll",         orders:41, revenue:90200  },
+    { name:"Nyama Choma Platter", orders:38, revenue:197600 },
+    { name:"Chef's Tasting",      orders:27, revenue:175500 },
+    { name:"Full Coastal Spread", orders:34, revenue:108800 },
+    { name:"Cardamom Latte",      orders:112,revenue:47040  },
+  ],
+  peakHours: [
+    { hour:"7am",  load:18 }, { hour:"8am",  load:32 }, { hour:"9am",  load:28 },
+    { hour:"10am", load:22 }, { hour:"11am", load:35 }, { hour:"12pm", load:88 },
+    { hour:"1pm",  load:95 }, { hour:"2pm",  load:72 }, { hour:"3pm",  load:45 },
+    { hour:"4pm",  load:55 }, { hour:"5pm",  load:68 }, { hour:"6pm",  load:85 },
+    { hour:"7pm",  load:100},  { hour:"8pm",  load:92 }, { hour:"9pm",  load:78 },
+    { hour:"10pm", load:48 },
+  ],
+};
+
+// ─────────────────────────────────────────────────────────────
+// UTILITY HELPERS
+// ─────────────────────────────────────────────────────────────
+function timeAgo(ts) {
+  const diff = Date.now() - ts;
+  const m = Math.floor(diff / 60000);
+  if (m < 1)  return "just now";
+  if (m < 60) return `${m}m ago`;
+  return `${Math.floor(m/60)}h ago`;
+}
+
+function formatKsh(n) {
+  return `Ksh ${n.toLocaleString()}`;
+}
+
+// ─────────────────────────────────────────────────────────────
+// ATOMIC UI
+// ─────────────────────────────────────────────────────────────
+function GlassCard({ children, style={}, onClick, hover=true }) {
+  const [hov, setHov] = useState(false);
+  return (
+    <div
+      onClick={onClick}
+      onMouseEnter={() => hover && setHov(true)}
+      onMouseLeave={() => hover && setHov(false)}
+      style={{
+        background:    DARK.card,
+        border:        `1px solid ${hov ? GOLD+"44" : DARK.border}`,
+        borderRadius:  18,
+        backdropFilter:"blur(18px)",
+        boxShadow:     hov
+          ? `0 20px 56px rgba(0,0,0,.55),0 0 0 1px ${GOLD}22`
+          : "0 4px 28px rgba(0,0,0,.35)",
+        transform:     hov && onClick ? "translateY(-3px)" : "none",
+        transition:    "all .3s cubic-bezier(.22,1,.36,1)",
+        cursor:        onClick ? "pointer" : "default",
+        ...style,
+      }}
+    >{children}</div>
+  );
+}
+
+function Btn({ children, onClick, variant="primary", color=GOLD, style={}, small=false, disabled=false }) {
+  const [hov, setHov] = useState(false);
+  const pad = small ? "9px 20px" : "13px 28px";
+  const fs  = small ? 12 : 14;
+  const isPrimary = variant === "primary";
+  return (
+    <button
+      disabled={disabled}
+      onClick={onClick}
+      onMouseEnter={() => !disabled && setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        padding: pad, borderRadius:50, fontSize:fs, fontWeight:700,
+        fontFamily:"inherit", cursor: disabled ? "not-allowed" : "pointer",
+        letterSpacing:"0.04em", transition:"all .22s ease",
+        border:     isPrimary ? "none" : `1.5px solid ${hov ? GOLD_LT : color}`,
+        background: isPrimary
+          ? `linear-gradient(135deg, ${hov ? GOLD_LT : color} 0%, ${GOLD_DK} 100%)`
+          : "transparent",
+        color:      isPrimary ? "#0A0A0A" : (hov ? GOLD_LT : color),
+        opacity:    disabled ? 0.45 : 1,
+        transform:  hov && !disabled ? "translateY(-1px)" : "none",
+        boxShadow:  hov && isPrimary && !disabled ? `0 8px 24px ${color}44` : "none",
+        ...style,
+      }}
+    >{children}</button>
+  );
+}
+
+function Badge({ children, color=GOLD, dot=false }) {
+  return (
+    <span style={{
+      display:"inline-flex", alignItems:"center", gap:5,
+      padding:"4px 12px", borderRadius:20,
+      background:`${color}18`, border:`1px solid ${color}44`,
+      color, fontSize:10, fontWeight:700, letterSpacing:"0.14em", textTransform:"uppercase",
+    }}>
+      {dot && <span style={{ width:6, height:6, borderRadius:"50%", background:color, display:"inline-block" }} />}
+      {children}
+    </span>
+  );
+}
+
+function StatusBadge({ status }) {
+  const map = {
+    new:       { color:RED,       label:"🔴 New Order",  },
+    preparing: { color:AMBER,     label:"🟡 Preparing",  },
+    ready:     { color:EMERALD_LT,label:"🟢 Ready",      },
+    delivered: { color:DARK.muted,label:"✓ Delivered",   },
+  };
+  const s = map[status] || map.new;
+  return (
+    <span style={{
+      padding:"5px 14px", borderRadius:20,
+      background:`${s.color}1A`, border:`1px solid ${s.color}44`,
+      color:s.color, fontSize:11, fontWeight:700,
+    }}>{s.label}</span>
+  );
+}
+
+function Eyebrow({ children }) {
+  return (
+    <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:12 }}>
+      <span style={{ width:24, height:2, background:GOLD, borderRadius:2, display:"block", flexShrink:0 }} />
+      <span style={{ color:GOLD, fontSize:11, fontWeight:700, letterSpacing:"0.22em", textTransform:"uppercase" }}>{children}</span>
+    </div>
+  );
+}
+
+function Spinner() {
+  return (
+    <div style={{
+      width:40, height:40, borderRadius:"50%",
+      border:`3px solid ${DARK.border}`,
+      borderTopColor: GOLD,
+      animation:"spin .8s linear infinite",
+      margin:"0 auto",
+    }} />
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// APP ROOT — VIEW MANAGER
+// ─────────────────────────────────────────────────────────────
+export default function App() {
+  const [view,        setView]        = useState("directory"); // directory | detail | qr | kitchen | waiter | manager
+  const [activeRest,  setActiveRest]  = useState(null);
+  const [qrTable,     setQrTable]     = useState(7);
+  const [orders,      setOrders]      = useState(INITIAL_ORDERS);
+
+  const updateOrderStatus = useCallback((id, status) => {
+    setOrders(prev => prev.map(o => o.id === id ? {...o, status} : o));
+  }, []);
+
+  const addOrder = useCallback((order) => {
+    setOrders(prev => [order, ...prev]);
+  }, []);
+
+  // View router
+  const render = () => {
+    switch(view) {
+      case "directory": return <DirectoryView setView={setView} setActiveRest={setActiveRest} />;
+      case "detail":    return <RestaurantDetail restaurant={activeRest} setView={setView} />;
+      case "qr":        return <QROrderView table={qrTable} restaurant={RESTAURANTS.find(r=>r.id==="grill")} addOrder={addOrder} setView={setView} />;
+      case "kitchen":   return <KitchenDashboard orders={orders} updateStatus={updateOrderStatus} setView={setView} />;
+      case "waiter":    return <WaiterDashboard  orders={orders} updateStatus={updateOrderStatus} setView={setView} setQrTable={setQrTable} />;
+      case "manager":   return <ManagerDashboard orders={orders} setView={setView} />;
+      default:          return <DirectoryView setView={setView} setActiveRest={setActiveRest} />;
+    }
+  };
+
+  return (
+    <div style={{
+      minHeight:"100vh", background:DARK.bg, color:DARK.text,
+      fontFamily:'"SF Pro Display","Inter",-apple-system,BlinkMacSystemFont,sans-serif',
+    }}>
+      <style>{GLOBAL_CSS}</style>
+
+      {/* Phase 2 top bar */}
+      <TopBar view={view} setView={setView} />
+
+      {render()}
+
+      {/* WhatsApp FAB */}
+      <a href="https://wa.me/254700123456" target="_blank" rel="noreferrer"
+        style={{
+          position:"fixed", bottom:28, right:28, zIndex:800,
+          width:52, height:52, borderRadius:"50%", background:"#25D366",
+          display:"flex", alignItems:"center", justifyContent:"center",
+          fontSize:24, textDecoration:"none",
+          animation:"waPulse 2.8s ease-out infinite",
+          boxShadow:"0 4px 18px rgba(37,211,102,.4)",
+        }} title="Chat on WhatsApp">💬</a>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// TOP BAR — navigation strip
+// ─────────────────────────────────────────────────────────────
+function TopBar({ view, setView }) {
+  const TABS = [
+    { id:"directory", label:"🍽️ Restaurants",  group:"public"    },
+    { id:"qr",        label:"📱 QR Order",      group:"public"    },
+    { id:"waiter",    label:"🧑‍🍳 Waiter",         group:"staff"     },
+    { id:"kitchen",   label:"👨‍🍳 Kitchen",        group:"staff"     },
+    { id:"manager",   label:"📊 Manager",        group:"staff"     },
+  ];
+
+  return (
+    <div style={{
+      position:"sticky", top:0, zIndex:500,
+      background:"rgba(10,10,10,.94)", backdropFilter:"blur(20px)",
+      borderBottom:`1px solid ${DARK.border}`,
+      padding:"0 clamp(16px,4%,60px)",
+      display:"flex", alignItems:"center", justifyContent:"space-between",
+      height:62, gap:24, flexWrap:"wrap",
+    }}>
+      {/* Logo */}
+      <div style={{ display:"flex", alignItems:"center", gap:10, cursor:"pointer" }}
+        onClick={() => setView("directory")}>
+        <div style={{
+          width:36, height:36, borderRadius:9,
+          background:`linear-gradient(135deg,${GOLD},${GOLD_DK})`,
+          display:"flex", alignItems:"center", justifyContent:"center",
+          fontWeight:900, fontSize:18, color:"#000",
+        }}>M</div>
+        <div>
+          <div style={{ fontWeight:800, fontSize:14, lineHeight:1.1 }}>MATUNDA</div>
+          <div style={{ color:GOLD, fontSize:9, letterSpacing:"0.2em", fontWeight:600 }}>PHASE 2 · RESTAURANT SYSTEM</div>
+        </div>
+      </div>
+
+      {/* Tabs */}
+      <div style={{ display:"flex", gap:6, alignItems:"center", overflowX:"auto" }}>
+        <span style={{ color:DARK.muted, fontSize:10, fontWeight:700, letterSpacing:"0.12em", marginRight:4, whiteSpace:"nowrap" }}>PUBLIC</span>
+        {TABS.filter(t=>t.group==="public").map(t => (
+          <button key={t.id} onClick={() => setView(t.id)} style={{
+            padding:"7px 16px", borderRadius:50, border:"none", cursor:"pointer",
+            fontFamily:"inherit", fontSize:12, fontWeight:700, whiteSpace:"nowrap",
+            background: view===t.id ? `linear-gradient(135deg,${GOLD},${GOLD_DK})` : "rgba(255,255,255,.06)",
+            color: view===t.id ? "#000" : DARK.muted,
+            transition:"all .2s",
+          }}>{t.label}</button>
+        ))}
+        <div style={{ width:1, height:22, background:DARK.border, margin:"0 6px" }} />
+        <span style={{ color:DARK.muted, fontSize:10, fontWeight:700, letterSpacing:"0.12em", marginRight:4, whiteSpace:"nowrap" }}>STAFF</span>
+        {TABS.filter(t=>t.group==="staff").map(t => (
+          <button key={t.id} onClick={() => setView(t.id)} style={{
+            padding:"7px 16px", borderRadius:50, border:"none", cursor:"pointer",
+            fontFamily:"inherit", fontSize:12, fontWeight:700, whiteSpace:"nowrap",
+            background: view===t.id
+              ? t.id==="kitchen" ? `linear-gradient(135deg,${RED},#b91c1c)`
+              : t.id==="waiter"  ? `linear-gradient(135deg,${EMERALD},#047857)`
+              : `linear-gradient(135deg,${PURPLE},#6d28d9)`
+              : "rgba(255,255,255,.06)",
+            color: view===t.id ? "#fff" : DARK.muted,
+            transition:"all .2s",
+          }}>{t.label}</button>
+        ))}
+      </div>
+
+      {/* Phase badge */}
+      <Badge color={GOLD}>Phase 2 of 4</Badge>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// DIRECTORY VIEW — all restaurants
+// ─────────────────────────────────────────────────────────────
+function DirectoryView({ setView, setActiveRest }) {
+  const [filter, setFilter] = useState("All");
+  const cuisines = ["All", "Fine Dining", "Coastal", "BBQ", "Japanese", "Café", "Italian"];
+
+  const filtered = filter === "All"
+    ? RESTAURANTS
+    : RESTAURANTS.filter(r => r.cuisine.toLowerCase().includes(filter.toLowerCase()) || r.tags?.some(t => t.toLowerCase().includes(filter.toLowerCase())));
+
+  return (
+    <div style={{ padding:"48px clamp(16px,5%,72px) 80px" }}>
+      {/* Header */}
+      <div className="p2-fade-up" style={{ marginBottom:52 }}>
+        <Eyebrow>Food & Dining</Eyebrow>
+        <h1 style={{
+          fontSize:"clamp(2rem,5vw,3.6rem)", fontWeight:900,
+          lineHeight:1.08, marginBottom:16,
+        }}>
+          28 ways to <span style={{ color:GOLD }}>eat well</span>
+        </h1>
+        <p style={{ color:DARK.muted, fontSize:16, lineHeight:1.8, maxWidth:580 }}>
+          From a quick espresso at Café Matunda to a seven-course tasting menu at The Ivory —
+          Matunda's restaurant row is East Africa's most diverse dining under one roof.
+        </p>
+      </div>
+
+      {/* Filter */}
+      <div style={{ display:"flex", gap:10, flexWrap:"wrap", marginBottom:40 }}>
+        {cuisines.map(c => (
+          <button key={c} onClick={() => setFilter(c)} style={{
+            padding:"9px 22px", borderRadius:50, border:"none",
+            cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:600,
+            background: filter===c ? `linear-gradient(135deg,${GOLD},${GOLD_DK})` : "rgba(255,255,255,.06)",
+            color: filter===c ? "#000" : DARK.muted, transition:"all .2s",
+          }}>{c}</button>
+        ))}
+      </div>
+
+      {/* Grid */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(340px,1fr))", gap:22 }}>
+        {filtered.map((r, i) => (
+          <div key={r.id} className="p2-fade-up" style={{ animationDelay:`${i*0.07}s` }}>
+            <GlassCard
+              style={{ overflow:"hidden" }}
+              onClick={() => { setActiveRest(r); setView("detail"); }}
+            >
+              {/* Card hero gradient */}
+              <div style={{
+                height:130, background:r.gradient,
+                display:"flex", alignItems:"center", justifyContent:"space-between",
+                padding:"24px 28px", position:"relative",
+              }}>
+                <span style={{ fontSize:64, filter:"drop-shadow(0 4px 12px rgba(0,0,0,.4))" }}>{r.emoji}</span>
+                <div style={{ textAlign:"right" }}>
+                  <Badge color={r.accent}>{r.open ? "Open Now" : "Closed"}</Badge>
+                  <div style={{ color:"rgba(255,255,255,.5)", fontSize:12, marginTop:8 }}>{r.floor}</div>
+                </div>
+                {/* Subtle shimmer overlay */}
+                <div style={{
+                  position:"absolute", inset:0, opacity:.04,
+                  background:"linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent)",
+                  backgroundSize:"600px 100%",
+                  animation:"shimmer 2.8s infinite",
+                  pointerEvents:"none",
+                }} />
+              </div>
+
+              {/* Card body */}
+              <div style={{ padding:"24px 28px 28px" }}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:8 }}>
+                  <h3 style={{ fontWeight:800, fontSize:20 }}>{r.name}</h3>
+                  <div style={{ display:"flex", alignItems:"center", gap:5 }}>
+                    <span style={{ color:GOLD, fontSize:14 }}>★</span>
+                    <span style={{ fontWeight:700, fontSize:14 }}>{r.rating}</span>
+                    <span style={{ color:DARK.muted, fontSize:12 }}>({r.reviews})</span>
+                  </div>
+                </div>
+                <div style={{ color:r.accent, fontSize:13, fontWeight:600, marginBottom:8 }}>{r.cuisine}</div>
+                <p style={{ color:DARK.muted, fontSize:13.5, lineHeight:1.75, marginBottom:20 }}>{r.description.slice(0,110)}…</p>
+
+                {/* Tags */}
+                <div style={{ display:"flex", gap:8, flexWrap:"wrap", marginBottom:20 }}>
+                  {r.tags.slice(0,3).map(t => (
+                    <span key={t} style={{
+                      padding:"3px 10px", borderRadius:20,
+                      background:"rgba(255,255,255,.05)", border:`1px solid ${DARK.border}`,
+                      color:DARK.muted, fontSize:11,
+                    }}>{t}</span>
+                  ))}
+                </div>
+
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                  <span style={{ color:GOLD, fontWeight:700, fontSize:13 }}>{r.priceRange}</span>
+                  <Btn small>View Menu →</Btn>
+                </div>
+              </div>
+            </GlassCard>
+          </div>
+        ))}
+      </div>
+
+      {/* QR demo callout */}
+      <div className="p2-fade-up" style={{ marginTop:60 }}>
+        <GlassCard hover={false} style={{
+          padding:"36px 40px",
+          background:"linear-gradient(135deg,rgba(201,168,76,.07),rgba(5,150,105,.04))",
+          display:"flex", justifyContent:"space-between", alignItems:"center",
+          flexWrap:"wrap", gap:24,
+        }}>
+          <div>
+            <Eyebrow>Smart Ordering</Eyebrow>
+            <h3 style={{ fontWeight:900, fontSize:24, marginBottom:8 }}>
+              QR Table Ordering
+            </h3>
+            <p style={{ color:DARK.muted, fontSize:14, lineHeight:1.75, maxWidth:480 }}>
+              Each table has a unique QR code. Scan it to browse the menu, add items to your cart,
+              and place your order directly — no waiting for a waiter to take your order.
+            </p>
+          </div>
+          <div style={{ display:"flex", gap:12, flexWrap:"wrap" }}>
+            <Btn onClick={() => setView("qr")}>Try QR Order Demo</Btn>
+            <Btn variant="outline" onClick={() => setView("kitchen")}>Kitchen View</Btn>
+          </div>
+        </GlassCard>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// RESTAURANT DETAIL — full menu + reservation
+// ─────────────────────────────────────────────────────────────
+function RestaurantDetail({ restaurant: r, setView }) {
+  const menu     = MENU_DATA[r.id];
+  const [cat,    setCat]       = useState(menu.categories[0]);
+  const [showRes,setShowRes]   = useState(false);
+  const [resDone,setResDone]   = useState(false);
+  const [search, setSearch]    = useState("");
+  const [cart,   setCart]      = useState([]);
+
+  if (!r || !menu) return null;
+
+  const items = menu.items.filter(i =>
+    i.cat === cat &&
+    (search === "" || i.name.toLowerCase().includes(search.toLowerCase()) || i.desc.toLowerCase().includes(search.toLowerCase()))
+  );
+
+  const popular = menu.items.filter(i => i.popular).slice(0, 4);
+  const newItems = menu.items.filter(i => i.new);
+  const cartCount = cart.reduce((s,c) => s + c.qty, 0);
+  const cartTotal = cart.reduce((s,c) => s + c.qty * c.price, 0);
+
+  const addToCart = (item) => {
+    setCart(prev => {
+      const ex = prev.find(c => c.id === item.id);
+      return ex ? prev.map(c => c.id === item.id ? {...c, qty:c.qty+1} : c) : [...prev, {...item, qty:1}];
+    });
+  };
+
+  return (
+    <div style={{ paddingBottom:120 }}>
+      {/* Hero */}
+      <div style={{
+        height:"clamp(220px,32vw,360px)",
+        background:r.gradient,
+        display:"flex", alignItems:"flex-end",
+        padding:"0 clamp(16px,5%,72px) 36px",
+        position:"relative", overflow:"hidden",
+      }}>
+        {/* Big emoji backdrop */}
+        <div style={{
+          position:"absolute", right:"5%", top:"50%", transform:"translateY(-50%)",
+          fontSize:"clamp(100px,18vw,200px)", opacity:.14, userSelect:"none",
+          filter:"blur(2px)",
+        }}>{r.emoji}</div>
+
+        <button onClick={() => setView("directory")} style={{
+          position:"absolute", top:24, left:"clamp(16px,5%,72px)",
+          background:"rgba(0,0,0,.4)", border:`1px solid ${DARK.border}`,
+          color:DARK.text, padding:"8px 18px", borderRadius:50,
+          fontSize:13, cursor:"pointer", fontFamily:"inherit", backdropFilter:"blur(8px)",
+        }}>← Back</button>
+
+        <div style={{ position:"relative", zIndex:2 }}>
+          <div style={{ display:"flex", gap:10, marginBottom:14, flexWrap:"wrap" }}>
+            <Badge color={r.accent} dot>{r.open ? "Open" : "Closed"}</Badge>
+            {newItems.length > 0 && <Badge color={EMERALD_LT}>✨ {newItems.length} New Items</Badge>}
+          </div>
+          <h1 style={{ fontSize:"clamp(2rem,5vw,3.2rem)", fontWeight:900, lineHeight:1.05, marginBottom:6 }}>
+            {r.emoji} {r.name}
+          </h1>
+          <p style={{ color:"rgba(247,245,239,.65)", fontSize:16, fontStyle:"italic" }}>{r.tagline}</p>
+        </div>
+      </div>
+
+      {/* Meta strip */}
+      <div style={{
+        background:DARK.surfaceAlt, borderBottom:`1px solid ${DARK.border}`,
+        padding:"18px clamp(16px,5%,72px)",
+        display:"flex", gap:32, flexWrap:"wrap", alignItems:"center",
+      }}>
+        {[
+          { label:"Cuisine",  val:r.cuisine     },
+          { label:"Price",    val:r.priceRange  },
+          { label:"Floor",    val:r.floor       },
+          { label:"Hours",    val:r.openHours   },
+          { label:"Tables",   val:r.tables      },
+        ].map(m => (
+          <div key={m.label} style={{ display:"flex", gap:8, alignItems:"center" }}>
+            <span style={{ color:DARK.muted, fontSize:12 }}>{m.label}:</span>
+            <span style={{ fontWeight:700, fontSize:13 }}>{m.val}</span>
+          </div>
+        ))}
+        <div style={{ marginLeft:"auto", display:"flex", gap:10 }}>
+          <Btn small variant="outline" onClick={() => setShowRes(true)}>Reserve a Table</Btn>
+          <Btn small onClick={() => setView("qr")}>📱 QR Order</Btn>
+        </div>
+      </div>
+
+      <div style={{ padding:"40px clamp(16px,5%,72px)", display:"grid", gridTemplateColumns:"1fr 300px", gap:32, alignItems:"start" }}>
+
+        {/* LEFT: menu */}
+        <div>
+          {/* Popular section */}
+          {popular.length > 0 && (
+            <div style={{ marginBottom:48 }}>
+              <h2 style={{ fontWeight:800, fontSize:18, marginBottom:20, display:"flex", alignItems:"center", gap:10 }}>
+                <span style={{ color:GOLD }}>★</span> Popular Dishes
+              </h2>
+              <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(240px,1fr))", gap:16 }}>
+                {popular.map(item => (
+                  <GlassCard key={item.id} style={{ padding:20 }}>
+                    <div style={{ display:"flex", gap:12, alignItems:"flex-start" }}>
+                      <span style={{ fontSize:38, flexShrink:0 }}>{item.emoji}</span>
+                      <div style={{ flex:1 }}>
+                        <div style={{ fontWeight:700, fontSize:14, marginBottom:4 }}>{item.name}</div>
+                        <div style={{ color:GOLD, fontWeight:800, fontSize:15, marginBottom:10 }}>
+                          {formatKsh(item.price)}
+                        </div>
+                        <button onClick={() => addToCart(item)} style={{
+                          background:`${GOLD}18`, border:`1px solid ${GOLD}44`,
+                          color:GOLD, padding:"5px 14px", borderRadius:50,
+                          fontSize:12, fontWeight:700, cursor:"pointer", fontFamily:"inherit",
+                        }}>+ Add</button>
+                      </div>
+                    </div>
+                  </GlassCard>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Search bar */}
+          <div style={{ marginBottom:24, position:"relative" }}>
+            <span style={{ position:"absolute", left:16, top:"50%", transform:"translateY(-50%)", fontSize:16, color:DARK.muted }}>🔍</span>
+            <input
+              value={search} onChange={e => setSearch(e.target.value)}
+              placeholder="Search the menu…"
+              style={{
+                width:"100%", padding:"13px 16px 13px 44px", borderRadius:12,
+                border:`1px solid ${DARK.border}`,
+                background:"rgba(255,255,255,.05)",
+                color:DARK.text, fontSize:14, outline:"none",
+              }}
+            />
+          </div>
+
+          {/* Category tabs */}
+          <div style={{ display:"flex", gap:10, flexWrap:"wrap", marginBottom:28 }}>
+            {menu.categories.map(c => (
+              <button key={c} onClick={() => { setCat(c); setSearch(""); }} style={{
+                padding:"9px 20px", borderRadius:50, border:"none",
+                cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:600,
+                background: cat===c ? `linear-gradient(135deg,${GOLD},${GOLD_DK})` : "rgba(255,255,255,.06)",
+                color: cat===c ? "#000" : DARK.muted, transition:"all .2s",
+              }}>{c}</button>
+            ))}
+          </div>
+
+          {/* Items list */}
+          <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
+            {items.length === 0 ? (
+              <div style={{ color:DARK.muted, textAlign:"center", padding:"40px 0", fontSize:15 }}>
+                No items match "{search}"
+              </div>
+            ) : items.map(item => (
+              <GlassCard key={item.id} style={{ padding:"20px 24px", display:"flex", gap:16, alignItems:"flex-start" }}>
+                <span style={{ fontSize:44, flexShrink:0, lineHeight:1.2 }}>{item.emoji}</span>
+                <div style={{ flex:1 }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", gap:12, flexWrap:"wrap" }}>
+                    <div>
+                      <div style={{ fontWeight:700, fontSize:16, marginBottom:4 }}>
+                        {item.name}
+                        {item.new && <span style={{ marginLeft:8, background:`${EMERALD_LT}22`, color:EMERALD_LT, fontSize:10, fontWeight:700, padding:"2px 8px", borderRadius:20 }}>NEW</span>}
+                        {item.popular && <span style={{ marginLeft:6, color:GOLD, fontSize:11 }}>★ Popular</span>}
+                      </div>
+                      <p style={{ color:DARK.muted, fontSize:13, lineHeight:1.7, maxWidth:500 }}>{item.desc}</p>
+                      {item.cal && <div style={{ color:DARK.muted, fontSize:11, marginTop:6 }}>{item.cal} cal</div>}
+                    </div>
+                    <div style={{ textAlign:"right", flexShrink:0 }}>
+                      <div style={{ color:GOLD, fontWeight:900, fontSize:17, marginBottom:10 }}>
+                        {formatKsh(item.price)}
+                      </div>
+                      <button onClick={() => addToCart(item)} style={{
+                        width:36, height:36, borderRadius:"50%",
+                        background: cart.find(c=>c.id===item.id)
+                          ? `linear-gradient(135deg,${GOLD},${GOLD_DK})`
+                          : "rgba(255,255,255,.08)",
+                        border:`1px solid ${GOLD}44`,
+                        color: cart.find(c=>c.id===item.id) ? "#000" : DARK.text,
+                        fontSize:22, fontWeight:700, cursor:"pointer",
+                        display:"flex", alignItems:"center", justifyContent:"center",
+                        transition:"all .2s",
+                      }}>
+                        {cart.find(c=>c.id===item.id) ? cart.find(c=>c.id===item.id).qty : "+"}
+                      </button>
+                    </div>
+                  </div>
+                </div>
+              </GlassCard>
+            ))}
+          </div>
+        </div>
+
+        {/* RIGHT: info + sticky cart */}
+        <div style={{ display:"flex", flexDirection:"column", gap:20, position:"sticky", top:80 }}>
+          {/* Info card */}
+          <GlassCard hover={false} style={{ padding:28 }}>
+            <h3 style={{ fontWeight:800, fontSize:16, marginBottom:20 }}>About {r.name}</h3>
+            <p style={{ color:DARK.muted, fontSize:13.5, lineHeight:1.8, marginBottom:20 }}>{r.description}</p>
+            <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+              {r.specialties.map(s => (
+                <div key={s} style={{ display:"flex", alignItems:"center", gap:10 }}>
+                  <span style={{ color:r.accent, fontSize:12 }}>✦</span>
+                  <span style={{ fontSize:13, fontWeight:600 }}>{s}</span>
+                </div>
+              ))}
+            </div>
+          </GlassCard>
+
+          {/* Cart summary */}
+          {cart.length > 0 && (
+            <GlassCard hover={false} style={{ padding:24, border:`1px solid ${GOLD}44` }}>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:18 }}>
+                <h3 style={{ fontWeight:800, fontSize:15 }}>Your Order</h3>
+                <Badge color={GOLD}>{cartCount} item{cartCount>1?"s":""}</Badge>
+              </div>
+              <div style={{ display:"flex", flexDirection:"column", gap:10, marginBottom:18 }}>
+                {cart.map(c => (
+                  <div key={c.id} style={{ display:"flex", justifyContent:"space-between", fontSize:13 }}>
+                    <span style={{ color:DARK.muted }}>{c.qty}× {c.name}</span>
+                    <span style={{ color:GOLD, fontWeight:700 }}>{formatKsh(c.price * c.qty)}</span>
+                  </div>
+                ))}
+              </div>
+              <div style={{ borderTop:`1px solid ${DARK.border}`, paddingTop:14, display:"flex", justifyContent:"space-between", marginBottom:20 }}>
+                <span style={{ fontWeight:800 }}>Total</span>
+                <span style={{ color:GOLD, fontWeight:900, fontSize:18 }}>{formatKsh(cartTotal)}</span>
+              </div>
+              <Btn style={{ width:"100%", textAlign:"center" }} onClick={() => setView("qr")}>
+                Place Order via QR →
+              </Btn>
+              <button onClick={() => setCart([])} style={{
+                background:"none", border:"none", cursor:"pointer",
+                color:DARK.muted, fontSize:12, marginTop:10, width:"100%", textAlign:"center",
+              }}>Clear cart</button>
+            </GlassCard>
+          )}
+
+          {/* Reservation CTA */}
+          <GlassCard hover={false} style={{ padding:24 }}>
+            <div style={{ fontSize:36, marginBottom:12 }}>📅</div>
+            <h3 style={{ fontWeight:800, fontSize:16, marginBottom:6 }}>Reserve a Table</h3>
+            <p style={{ color:DARK.muted, fontSize:13, lineHeight:1.7, marginBottom:16 }}>
+              Secure your spot. We'll confirm within 2 hours.
+            </p>
+            <Btn style={{ width:"100%", textAlign:"center" }} onClick={() => setShowRes(true)}>
+              Book Now
+            </Btn>
+          </GlassCard>
+        </div>
+      </div>
+
+      {/* Reservation modal */}
+      {showRes && (
+        <ReservationModal r={r} onClose={() => setShowRes(false)} onDone={() => { setShowRes(false); setResDone(true); setTimeout(()=>setResDone(false),3500); }} />
+      )}
+
+      {/* Success toast */}
+      {resDone && (
+        <div style={{
+          position:"fixed", bottom:36, left:"50%", transform:"translateX(-50%)",
+          background:EMERALD, color:"#fff", padding:"14px 28px", borderRadius:50,
+          fontWeight:700, fontSize:15, boxShadow:"0 8px 30px rgba(5,150,105,.5)",
+          animation:"fadeUp .4s ease both", zIndex:2000,
+        }}>✓ Reservation request sent!</div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// RESERVATION MODAL
+// ─────────────────────────────────────────────────────────────
+function ReservationModal({ r, onClose, onDone }) {
+  const [form, setForm] = useState({ name:"", phone:"", date:"", time:"", guests:"2", note:"" });
+
+  return (
+    <div style={{
+      position:"fixed", inset:0, zIndex:1000,
+      background:"rgba(0,0,0,.85)", backdropFilter:"blur(14px)",
+      display:"flex", alignItems:"center", justifyContent:"center", padding:20,
+    }} onClick={onClose}>
+      <GlassCard hover={false}
+        style={{ padding:44, maxWidth:500, width:"100%", position:"relative" }}
+        onClick={e => e.stopPropagation()}>
+        <button onClick={onClose} style={{
+          position:"absolute", top:18, right:18,
+          background:"none", border:"none", color:DARK.muted, fontSize:22, cursor:"pointer",
+        }}>✕</button>
+
+        <div style={{ marginBottom:28 }}>
+          <Eyebrow>Reservation</Eyebrow>
+          <h2 style={{ fontWeight:900, fontSize:24 }}>Reserve at {r.name}</h2>
+          <p style={{ color:DARK.muted, fontSize:13, marginTop:4 }}>
+            {r.openHours} · {r.tables} tables available
+          </p>
+        </div>
+
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14 }}>
+          {[
+            { key:"name",   label:"Full Name",       type:"text",   span:2 },
+            { key:"phone",  label:"Phone Number",    type:"tel",    span:2 },
+            { key:"date",   label:"Date",            type:"date",   span:1 },
+            { key:"time",   label:"Time",            type:"time",   span:1 },
+            { key:"guests", label:"Guests",          type:"number", span:1 },
+          ].map(f => (
+            <div key={f.key} style={{ gridColumn:`span ${f.span}` }}>
+              <label style={{ display:"block", fontSize:11, color:DARK.muted, fontWeight:700, marginBottom:6, letterSpacing:"0.1em" }}>
+                {f.label.toUpperCase()}
+              </label>
+              <input
+                type={f.type} value={form[f.key]}
+                onChange={e => setForm(v => ({...v,[f.key]:e.target.value}))}
+                style={{
+                  width:"100%", padding:"12px 14px", borderRadius:10,
+                  border:`1px solid ${DARK.border}`,
+                  background:"rgba(255,255,255,.05)",
+                  color:DARK.text, fontSize:14, outline:"none",
+                }}
+              />
+            </div>
+          ))}
+          <div style={{ gridColumn:"span 2" }}>
+            <label style={{ display:"block", fontSize:11, color:DARK.muted, fontWeight:700, marginBottom:6, letterSpacing:"0.1em" }}>
+              SPECIAL REQUESTS
+            </label>
+            <textarea rows={3} value={form.note}
+              onChange={e => setForm(v => ({...v,note:e.target.value}))}
+              placeholder="Allergies, special occasions, seating preferences…"
+              style={{
+                width:"100%", padding:"12px 14px", borderRadius:10,
+                border:`1px solid ${DARK.border}`,
+                background:"rgba(255,255,255,.05)",
+                color:DARK.text, fontSize:13, outline:"none", resize:"vertical",
+              }}
+            />
+          </div>
+        </div>
+
+        <Btn style={{ width:"100%", textAlign:"center", marginTop:24 }} onClick={onDone}>
+          Confirm Reservation
+        </Btn>
+      </GlassCard>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// QR TABLE ORDER VIEW — customer-facing
+// ─────────────────────────────────────────────────────────────
+function QROrderView({ table, restaurant: r, addOrder, setView }) {
+  const menu   = MENU_DATA[r.id];
+  const [cat,  setCat]   = useState("All");
+  const [cart, setCart]  = useState([]);
+  const [note, setNote]  = useState("");
+  const [step, setStep]  = useState("browse"); // browse | review | placed
+  const [tick, setTick]  = useState(0);
+
+  // Count up from placement
+  useEffect(() => {
+    if (step !== "placed") return;
+    const t = setInterval(() => setTick(n => n+1), 1000);
+    return () => clearInterval(t);
+  }, [step]);
+
+  const allItems = cat === "All" ? menu.items : menu.items.filter(i => i.cat === cat);
+  const cartTotal = cart.reduce((s,c) => s + c.qty * c.price, 0);
+  const cartCount = cart.reduce((s,c) => s + c.qty, 0);
+
+  const addToCart = (item) => {
+    setCart(prev => {
+      const ex = prev.find(c => c.id === item.id);
+      return ex ? prev.map(c => c.id === item.id ? {...c, qty:c.qty+1} : c) : [...prev, {...item, qty:1}];
+    });
+  };
+
+  const removeFromCart = (id) => {
+    setCart(prev => {
+      const ex = prev.find(c => c.id === id);
+      if (!ex) return prev;
+      if (ex.qty === 1) return prev.filter(c => c.id !== id);
+      return prev.map(c => c.id === id ? {...c, qty:c.qty-1} : c);
+    });
+  };
+
+  const placeOrder = () => {
+    const order = {
+      id: `ORD-${String(Math.floor(Math.random()*9000)+1000)}`,
+      table,
+      restaurant: r.id,
+      items: cart.map(c => ({ name:c.name, qty:c.qty, price:c.price })),
+      status: "new",
+      time: Date.now(),
+      note,
+      total: cartTotal,
+    };
+    addOrder(order);
+    setStep("placed");
+  };
+
+  // ── Order Placed Screen ──
+  if (step === "placed") {
+    return (
+      <div style={{
+        minHeight:"calc(100vh - 62px)", background:DARK.bg,
+        display:"flex", alignItems:"center", justifyContent:"center", padding:20,
+      }}>
+        <div style={{ textAlign:"center", maxWidth:400, width:"100%" }}>
+          <div className="p2-fade-up" style={{ fontSize:90, marginBottom:24, animation:"tickIn .5s ease both" }}>✅</div>
+          <h2 className="p2-fade-up" style={{ fontWeight:900, fontSize:28, color:GOLD, marginBottom:10, animationDelay:".1s" }}>
+            Order Placed!
+          </h2>
+          <p className="p2-fade-up" style={{ color:DARK.muted, marginBottom:28, lineHeight:1.8, animationDelay:".2s" }}>
+            Your order is with the kitchen. A waiter will confirm shortly.
+            <br/><strong style={{ color:DARK.text }}>Table {table} · {r.name}</strong>
+          </p>
+
+          {/* Order summary */}
+          <GlassCard hover={false} style={{ padding:24, marginBottom:24, textAlign:"left" }} className="p2-fade-up">
+            {cart.map(c => (
+              <div key={c.id} style={{ display:"flex", justifyContent:"space-between", marginBottom:10, fontSize:14 }}>
+                <span style={{ color:DARK.muted }}>{c.qty}× {c.name}</span>
+                <span style={{ color:GOLD, fontWeight:700 }}>{formatKsh(c.price*c.qty)}</span>
+              </div>
+            ))}
+            {note && <div style={{ color:DARK.muted, fontSize:12, marginTop:14, fontStyle:"italic" }}>Note: {note}</div>}
+            <div style={{
+              borderTop:`1px solid ${DARK.border}`, paddingTop:14, marginTop:14,
+              display:"flex", justifyContent:"space-between", fontWeight:900,
+            }}>
+              <span>Total</span>
+              <span style={{ color:GOLD, fontSize:18 }}>{formatKsh(cartTotal)}</span>
+            </div>
+          </GlassCard>
+
+          <div className="p2-fade-up" style={{ color:DARK.muted, fontSize:13, marginBottom:28 }}>
+            Estimated wait: <strong style={{ color:DARK.text }}>15 – 25 minutes</strong>
+          </div>
+
+          {/* Live status tracker */}
+          <div className="p2-fade-up" style={{ display:"flex", justifyContent:"center", gap:8, marginBottom:36 }}>
+            {["Order Received","Kitchen Preparing","On the Way","Enjoy!"].map((s,i) => (
+              <div key={s} style={{ display:"flex", flexDirection:"column", alignItems:"center", gap:4 }}>
+                <div style={{
+                  width:36, height:36, borderRadius:"50%",
+                  background: i===0 ? `linear-gradient(135deg,${GOLD},${GOLD_DK})` : "rgba(255,255,255,.07)",
+                  border:`2px solid ${i===0 ? GOLD : DARK.border}`,
+                  display:"flex", alignItems:"center", justifyContent:"center",
+                  fontSize:14,
+                }}>{i===0?"✓":i+1}</div>
+                <div style={{ fontSize:9, color:i===0?GOLD:DARK.muted, textAlign:"center", maxWidth:60, lineHeight:1.3 }}>{s}</div>
+              </div>
+            ))}
+          </div>
+
+          <Btn onClick={() => { setCart([]); setNote(""); setStep("browse"); }}>
+            Order More Items
+          </Btn>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Review Cart Screen ──
+  if (step === "review") {
+    return (
+      <div style={{ padding:"32px 20px 120px", maxWidth:600, margin:"0 auto" }}>
+        <button onClick={() => setStep("browse")} style={{
+          background:"none", border:"none", color:DARK.muted,
+          cursor:"pointer", fontSize:14, fontFamily:"inherit", marginBottom:28,
+        }}>← Back to menu</button>
+
+        <h2 style={{ fontWeight:900, fontSize:26, marginBottom:8 }}>
+          Review your order
+        </h2>
+        <p style={{ color:DARK.muted, marginBottom:32 }}>Table {table} · {r.name}</p>
+
+        <div style={{ display:"flex", flexDirection:"column", gap:14, marginBottom:32 }}>
+          {cart.map(c => (
+            <GlassCard key={c.id} hover={false} style={{ padding:20, display:"flex", gap:14, alignItems:"center" }}>
+              <span style={{ fontSize:36 }}>{c.emoji}</span>
+              <div style={{ flex:1 }}>
+                <div style={{ fontWeight:700 }}>{c.name}</div>
+                <div style={{ color:GOLD, fontSize:13, fontWeight:700, marginTop:2 }}>{formatKsh(c.price)}</div>
+              </div>
+              <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+                <button onClick={() => removeFromCart(c.id)} style={{
+                  width:30, height:30, borderRadius:"50%",
+                  background:"rgba(255,255,255,.08)", border:"none",
+                  color:DARK.text, fontSize:18, cursor:"pointer", fontWeight:700,
+                }}>−</button>
+                <span style={{ fontWeight:800, minWidth:24, textAlign:"center" }}>{c.qty}</span>
+                <button onClick={() => addToCart(c)} style={{
+                  width:30, height:30, borderRadius:"50%",
+                  background:`${GOLD}22`, border:`1px solid ${GOLD}44`,
+                  color:GOLD, fontSize:18, cursor:"pointer", fontWeight:700,
+                }}>+</button>
+              </div>
+              <div style={{ color:GOLD, fontWeight:800, minWidth:80, textAlign:"right" }}>
+                {formatKsh(c.price*c.qty)}
+              </div>
+            </GlassCard>
+          ))}
+        </div>
+
+        <GlassCard hover={false} style={{ padding:24, marginBottom:24 }}>
+          <label style={{ display:"block", fontSize:12, color:DARK.muted, fontWeight:700, marginBottom:8, letterSpacing:"0.1em" }}>
+            NOTES FOR KITCHEN
+          </label>
+          <textarea rows={3} value={note} onChange={e => setNote(e.target.value)}
+            placeholder="Allergies, no onions, extra spicy, it's a birthday…"
+            style={{
+              width:"100%", background:"rgba(255,255,255,.05)", border:`1px solid ${DARK.border}`,
+              borderRadius:10, padding:"12px 14px", color:DARK.text,
+              fontSize:13, outline:"none", resize:"none", fontFamily:"inherit",
+            }}
+          />
+        </GlassCard>
+
+        <div style={{
+          position:"fixed", bottom:0, left:0, right:0,
+          background:"rgba(10,10,10,.97)", backdropFilter:"blur(20px)",
+          borderTop:`1px solid ${DARK.border}`, padding:"20px 20px",
+          display:"flex", justifyContent:"space-between", alignItems:"center",
+          zIndex:200,
+        }}>
+          <div>
+            <div style={{ color:DARK.muted, fontSize:12 }}>{cartCount} items</div>
+            <div style={{ color:GOLD, fontWeight:900, fontSize:22 }}>{formatKsh(cartTotal)}</div>
+          </div>
+          <Btn onClick={placeOrder} style={{ padding:"16px 40px", fontSize:16 }}>
+            Place Order →
+          </Btn>
+        </div>
+      </div>
+    );
+  }
+
+  // ── Browse Screen ──
+  return (
+    <div style={{ paddingBottom: cartCount > 0 ? 110 : 40 }}>
+      {/* Restaurant header */}
+      <div style={{
+        background:r.gradient, padding:"28px 20px 24px", textAlign:"center",
+        borderBottom:`1px solid ${DARK.border}`,
+      }}>
+        <div style={{ fontSize:52, marginBottom:8 }}>{r.emoji}</div>
+        <div style={{ fontWeight:900, fontSize:20, marginBottom:4 }}>{r.name}</div>
+        <div style={{ color:"rgba(247,245,239,.55)", fontSize:13 }}>Table {table} · Scan to order</div>
+
+        {/* Fake QR code display */}
+        <div style={{
+          display:"inline-flex", flexDirection:"column", alignItems:"center",
+          marginTop:16, background:"#fff", borderRadius:12, padding:10,
+        }}>
+          <div style={{ fontSize:8, color:"#000", fontWeight:700, letterSpacing:"0.1em", marginBottom:6, fontFamily:"monospace" }}>
+            SCAN TO ORDER · TABLE {table}
+          </div>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(7,10px)", gap:2 }}>
+            {Array.from({length:49}).map((_,i) => {
+              // pseudo-random QR pattern
+              const corners = [0,1,2,3,4,5,6,7,13,14,20,21,27,28,34,35,41,42,43,44,45,46,47,48];
+              const inner   = [8,9,10,15,16,17,22,23,24,29,30,31,36,37,38];
+              return (
+                <div key={i} style={{
+                  width:10, height:10, borderRadius:2,
+                  background: corners.includes(i) ? "#000"
+                    : inner.includes(i)   ? "#222"
+                    : Math.sin(i*1.7)*Math.cos(i*0.9) > 0.1 ? "#000" : "#fff",
+                }} />
+              );
+            })}
+          </div>
+          <div style={{ fontSize:8, color:"#555", marginTop:6, fontFamily:"monospace" }}>matundamall.co.ke/table/{table}</div>
+        </div>
+      </div>
+
+      {/* Category pills */}
+      <div style={{ overflowX:"auto", padding:"16px 16px 0" }}>
+        <div style={{ display:"flex", gap:10, paddingBottom:4 }}>
+          {["All", ...menu.categories].map(c => (
+            <button key={c} onClick={() => setCat(c)} style={{
+              padding:"8px 18px", borderRadius:50, border:"none", whiteSpace:"nowrap",
+              cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:700,
+              background: cat===c ? `linear-gradient(135deg,${GOLD},${GOLD_DK})` : "rgba(255,255,255,.07)",
+              color: cat===c ? "#000" : DARK.muted, transition:"all .2s",
+              flexShrink:0,
+            }}>{c}</button>
+          ))}
+        </div>
+      </div>
+
+      {/* Menu items */}
+      <div style={{ padding:"16px 16px 0", display:"flex", flexDirection:"column", gap:12 }}>
+        {allItems.map(item => {
+          const inCart = cart.find(c => c.id === item.id);
+          return (
+            <GlassCard key={item.id} style={{ padding:"18px 16px", display:"flex", gap:14, alignItems:"center" }}>
+              <span style={{ fontSize:40, flexShrink:0 }}>{item.emoji}</span>
+              <div style={{ flex:1, minWidth:0 }}>
+                <div style={{ fontWeight:700, fontSize:15, marginBottom:2 }}>
+                  {item.name}
+                  {item.new && <span style={{ marginLeft:6, background:`${EMERALD_LT}22`, color:EMERALD_LT, fontSize:9, fontWeight:700, padding:"2px 7px", borderRadius:10 }}>NEW</span>}
+                </div>
+                <p style={{ color:DARK.muted, fontSize:12, lineHeight:1.55, marginBottom:6, overflow:"hidden", textOverflow:"ellipsis", display:"-webkit-box", WebkitLineClamp:2, WebkitBoxOrient:"vertical" }}>{item.desc}</p>
+                <div style={{ color:GOLD, fontWeight:800, fontSize:15 }}>{formatKsh(item.price)}</div>
+              </div>
+              <button onClick={() => addToCart(item)} style={{
+                width:38, height:38, borderRadius:"50%", border:"none", flexShrink:0,
+                background: inCart ? `linear-gradient(135deg,${GOLD},${GOLD_DK})` : "rgba(255,255,255,.09)",
+                color: inCart ? "#000" : DARK.text,
+                fontSize:22, fontWeight:700, cursor:"pointer",
+                display:"flex", alignItems:"center", justifyContent:"center",
+                boxShadow: inCart ? `0 4px 14px ${GOLD}44` : "none",
+                transition:"all .2s",
+              }}>
+                {inCart ? inCart.qty : "+"}
+              </button>
+            </GlassCard>
+          );
+        })}
+      </div>
+
+      {/* Sticky cart footer */}
+      {cartCount > 0 && (
+        <div style={{
+          position:"fixed", bottom:0, left:0, right:0, zIndex:200,
+          background:"rgba(10,10,10,.97)", backdropFilter:"blur(20px)",
+          borderTop:`1px solid ${GOLD}33`, padding:"16px 20px",
+        }}>
+          <button onClick={() => setStep("review")} style={{
+            width:"100%", padding:"16px", borderRadius:14,
+            background:`linear-gradient(135deg,${GOLD},${GOLD_DK})`,
+            border:"none", cursor:"pointer", fontFamily:"inherit",
+            color:"#000", fontWeight:900, fontSize:16,
+            display:"flex", justifyContent:"space-between", alignItems:"center",
+          }}>
+            <span>View order ({cartCount})</span>
+            <span>{formatKsh(cartTotal)} →</span>
+          </button>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// KITCHEN DASHBOARD
+// ─────────────────────────────────────────────────────────────
+function KitchenDashboard({ orders, updateStatus, setView }) {
+  const [filter, setFilter] = useState("active"); // active | all
+
+  // Auto-refresh simulation
+  const [now, setNow] = useState(Date.now());
+  useEffect(() => {
+    const t = setInterval(() => setNow(Date.now()), 30000);
+    return () => clearInterval(t);
+  }, []);
+
+  const cols = {
+    new:       orders.filter(o => o.status === "new"),
+    preparing: orders.filter(o => o.status === "preparing"),
+    ready:     orders.filter(o => o.status === "ready"),
+  };
+
+  const COL_CONFIG = {
+    new:       { color:RED,        title:"🔴 New Orders",  next:"preparing", nextLabel:"Start Preparing" },
+    preparing: { color:AMBER,      title:"🟡 Preparing",   next:"ready",     nextLabel:"Mark Ready"      },
+    ready:     { color:EMERALD_LT, title:"🟢 Ready",       next:"delivered", nextLabel:"Mark Delivered"  },
+  };
+
+  return (
+    <div style={{ padding:"32px clamp(16px,4%,56px)", minHeight:"calc(100vh - 62px)" }}>
+      {/* Header */}
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:32, flexWrap:"wrap", gap:16 }}>
+        <div>
+          <Eyebrow>Staff View</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:28 }}>👨‍🍳 Kitchen Dashboard</h1>
+          <p style={{ color:DARK.muted, fontSize:14, marginTop:4 }}>
+            Real-time orders · Auto-updates every 30s ·{" "}
+            <span style={{ color:EMERALD_LT, fontWeight:700, animation:"pulse2 2s infinite" }}>● Live</span>
+          </p>
+        </div>
+        <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>
+          <GlassCard hover={false} style={{ padding:"12px 20px", textAlign:"center" }}>
+            <div style={{ color:RED, fontWeight:900, fontSize:22 }}>{cols.new.length}</div>
+            <div style={{ color:DARK.muted, fontSize:11 }}>New</div>
+          </GlassCard>
+          <GlassCard hover={false} style={{ padding:"12px 20px", textAlign:"center" }}>
+            <div style={{ color:AMBER, fontWeight:900, fontSize:22 }}>{cols.preparing.length}</div>
+            <div style={{ color:DARK.muted, fontSize:11 }}>Preparing</div>
+          </GlassCard>
+          <GlassCard hover={false} style={{ padding:"12px 20px", textAlign:"center" }}>
+            <div style={{ color:EMERALD_LT, fontWeight:900, fontSize:22 }}>{cols.ready.length}</div>
+            <div style={{ color:DARK.muted, fontSize:11 }}>Ready</div>
+          </GlassCard>
+        </div>
+      </div>
+
+      {/* Kanban columns */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:20 }}>
+        {Object.entries(COL_CONFIG).map(([status, cfg]) => (
+          <div key={status}>
+            {/* Column header */}
+            <div style={{
+              background:`${cfg.color}14`, border:`1px solid ${cfg.color}33`,
+              borderRadius:"12px 12px 0 0", padding:"14px 18px",
+              display:"flex", justifyContent:"space-between", alignItems:"center",
+            }}>
+              <span style={{ color:cfg.color, fontWeight:800, fontSize:14 }}>{cfg.title}</span>
+              <span style={{
+                background:`${cfg.color}22`, color:cfg.color,
+                borderRadius:"50%", width:26, height:26,
+                display:"flex", alignItems:"center", justifyContent:"center",
+                fontWeight:900, fontSize:13,
+              }}>{cols[status].length}</span>
+            </div>
+
+            {/* Cards */}
+            <div style={{
+              background:DARK.surfaceAlt, border:`1px solid ${DARK.border}`,
+              borderTop:"none", borderRadius:"0 0 12px 12px",
+              minHeight:300, padding:12,
+              display:"flex", flexDirection:"column", gap:10,
+            }}>
+              {cols[status].length === 0 ? (
+                <div style={{ color:DARK.muted, textAlign:"center", padding:"40px 0", fontSize:13 }}>
+                  No orders here
+                </div>
+              ) : cols[status].map(order => (
+                <KitchenCard key={order.id} order={order} cfg={cfg} updateStatus={updateStatus} />
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Completed orders */}
+      <div style={{ marginTop:36 }}>
+        <h3 style={{ fontWeight:800, fontSize:16, marginBottom:16, color:DARK.muted }}>✓ Completed Today</h3>
+        <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+          {orders.filter(o=>o.status==="delivered").map(order => (
+            <GlassCard key={order.id} hover={false} style={{
+              padding:"14px 20px", display:"flex", justifyContent:"space-between",
+              alignItems:"center", opacity:.55, flexWrap:"wrap", gap:10,
+            }}>
+              <div style={{ display:"flex", gap:12, alignItems:"center" }}>
+                <StatusBadge status="delivered" />
+                <span style={{ fontWeight:700, color:GOLD }}>{order.id}</span>
+                <span style={{ color:DARK.muted, fontSize:13 }}>Table {order.table}</span>
+              </div>
+              <div style={{ color:DARK.muted, fontSize:13 }}>
+                {order.items.map(i=>`${i.qty}× ${i.name}`).join(", ")}
+              </div>
+              <div style={{ color:DARK.muted, fontSize:12 }}>{timeAgo(order.time)}</div>
+            </GlassCard>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function KitchenCard({ order, cfg, updateStatus }) {
+  const elapsed = Math.floor((Date.now() - order.time) / 60000);
+  const isUrgent = elapsed > 12;
+
+  return (
+    <div style={{
+      background: isUrgent ? `${RED}0D` : DARK.card,
+      border:`1px solid ${isUrgent ? RED+"55" : cfg.color+"33"}`,
+      borderRadius:12, padding:16,
+      animation:"fadeUp .35s ease both",
+    }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:12 }}>
+        <div>
+          <div style={{ fontWeight:800, color:GOLD, fontSize:14 }}>{order.id}</div>
+          <div style={{ color:cfg.color, fontWeight:700, fontSize:18, marginTop:2 }}>
+            Table {order.table}
+          </div>
+        </div>
+        <div style={{ textAlign:"right" }}>
+          <div style={{
+            color: isUrgent ? RED : DARK.muted,
+            fontSize:12, fontWeight: isUrgent ? 700 : 400,
+            animation: isUrgent ? "pulse2 1.2s infinite" : "none",
+          }}>
+            {isUrgent ? "⚠️ " : ""}{elapsed}m ago
+          </div>
+        </div>
+      </div>
+
+      {/* Items */}
+      <div style={{ marginBottom:order.note ? 10 : 16 }}>
+        {order.items.map((item,i) => (
+          <div key={i} style={{
+            display:"flex", justifyContent:"space-between",
+            fontSize:13, padding:"4px 0",
+            borderBottom: i < order.items.length-1 ? `1px solid ${DARK.border}` : "none",
+          }}>
+            <span style={{ color:DARK.text }}>{item.qty}× {item.name}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Note */}
+      {order.note && (
+        <div style={{
+          background:`${AMBER}12`, border:`1px solid ${AMBER}33`,
+          borderRadius:8, padding:"8px 10px", marginBottom:12,
+          color:AMBER, fontSize:12, fontStyle:"italic",
+        }}>
+          📝 {order.note}
+        </div>
+      )}
+
+      {/* Action */}
+      {cfg.next && (
+        <button onClick={() => updateStatus(order.id, cfg.next)} style={{
+          width:"100%", padding:"9px", borderRadius:8,
+          background:`${cfg.color}18`, border:`1px solid ${cfg.color}55`,
+          color:cfg.color, fontWeight:700, fontSize:12,
+          cursor:"pointer", fontFamily:"inherit", transition:"all .2s",
+        }}
+          onMouseEnter={e => e.currentTarget.style.background=`${cfg.color}30`}
+          onMouseLeave={e => e.currentTarget.style.background=`${cfg.color}18`}
+        >{cfg.nextLabel} →</button>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// WAITER DASHBOARD
+// ─────────────────────────────────────────────────────────────
+const TABLES = Array.from({length:16}, (_,i) => ({
+  id: i+1,
+  seats: [2,4,4,6,2,4,8,4,2,6,4,2,4,4,6,2][i],
+}));
+
+function WaiterDashboard({ orders, updateStatus, setView, setQrTable }) {
+  const [selectedTable, setSelectedTable] = useState(null);
+
+  const tableOrders = (tableId) => orders.filter(o => o.table === tableId && o.status !== "delivered");
+  const tableStatus = (tableId) => {
+    const ords = tableOrders(tableId);
+    if (!ords.length) return "free";
+    if (ords.some(o => o.status === "ready"))     return "ready";
+    if (ords.some(o => o.status === "new"))        return "new";
+    if (ords.some(o => o.status === "preparing"))  return "preparing";
+    return "free";
+  };
+
+  const statusStyle = {
+    free:      { bg:"rgba(255,255,255,.04)", border:DARK.border,   label:"Free",      color:DARK.muted   },
+    new:       { bg:`${RED}18`,              border:`${RED}55`,     label:"New Order", color:RED           },
+    preparing: { bg:`${AMBER}14`,            border:`${AMBER}44`,   label:"Preparing", color:AMBER         },
+    ready:     { bg:`${EMERALD_LT}14`,       border:`${EMERALD_LT}55`, label:"Ready!",color:EMERALD_LT    },
+  };
+
+  return (
+    <div style={{ padding:"32px clamp(16px,4%,56px)", minHeight:"calc(100vh - 62px)" }}>
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:32, flexWrap:"wrap", gap:16 }}>
+        <div>
+          <Eyebrow>Staff View</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:28 }}>🧑‍🍳 Waiter Dashboard</h1>
+          <p style={{ color:DARK.muted, fontSize:14, marginTop:4 }}>All tables · Floor 1 · Real-time</p>
+        </div>
+        {/* Legend */}
+        <div style={{ display:"flex", gap:16, flexWrap:"wrap" }}>
+          {Object.entries(statusStyle).map(([s, cfg]) => (
+            <div key={s} style={{ display:"flex", alignItems:"center", gap:6 }}>
+              <div style={{ width:10, height:10, borderRadius:"50%", background:cfg.color }} />
+              <span style={{ fontSize:12, color:DARK.muted }}>{cfg.label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Table grid */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(120px,1fr))", gap:14, marginBottom:40 }}>
+        {TABLES.map(t => {
+          const st = tableStatus(t.id);
+          const cfg = statusStyle[st];
+          return (
+            <button key={t.id} onClick={() => setSelectedTable(t.id)} style={{
+              background: cfg.bg,
+              border:`2px solid ${selectedTable===t.id ? GOLD : cfg.border}`,
+              borderRadius:14, padding:"18px 12px",
+              cursor:"pointer", fontFamily:"inherit", textAlign:"center",
+              transition:"all .2s",
+              position:"relative",
+            }}>
+              {st === "ready" && (
+                <div style={{
+                  position:"absolute", top:-5, right:-5,
+                  width:16, height:16, borderRadius:"50%",
+                  background:EMERALD_LT, border:"2px solid #0A0A0A",
+                  animation:"badgePop 1.4s ease-in-out infinite",
+                }} />
+              )}
+              {st === "new" && (
+                <div style={{
+                  position:"absolute", top:-5, right:-5,
+                  width:16, height:16, borderRadius:"50%",
+                  background:RED, border:"2px solid #0A0A0A",
+                  animation:"badgePop 0.8s ease-in-out infinite",
+                }} />
+              )}
+              <div style={{ fontSize:26, marginBottom:6 }}>
+                {t.seats <= 2 ? "🪑" : t.seats <= 4 ? "🍽️" : "🪴"}
+              </div>
+              <div style={{ fontWeight:800, fontSize:18, color:cfg.color }}>T{t.id}</div>
+              <div style={{ color:DARK.muted, fontSize:11, marginTop:2 }}>{t.seats} seats</div>
+              <div style={{ color:cfg.color, fontSize:10, fontWeight:700, marginTop:4 }}>{cfg.label}</div>
+            </button>
+          );
+        })}
+      </div>
+
+      {/* Table detail panel */}
+      {selectedTable && (
+        <div className="p2-slide-in">
+          <h3 style={{ fontWeight:800, fontSize:20, marginBottom:20 }}>
+            Table {selectedTable} — Active Orders
+          </h3>
+          {tableOrders(selectedTable).length === 0 ? (
+            <GlassCard hover={false} style={{ padding:32, textAlign:"center" }}>
+              <div style={{ fontSize:48, marginBottom:12 }}>✓</div>
+              <div style={{ fontWeight:700, marginBottom:8 }}>Table is clear</div>
+              <p style={{ color:DARK.muted, marginBottom:20 }}>No active orders for Table {selectedTable}.</p>
+              <Btn small onClick={() => { setQrTable(selectedTable); setView("qr"); }}>
+                📱 Open QR Order for Table {selectedTable}
+              </Btn>
+            </GlassCard>
+          ) : (
+            <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
+              {tableOrders(selectedTable).map(order => (
+                <GlassCard key={order.id} hover={false} style={{ padding:24 }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", flexWrap:"wrap", gap:12, marginBottom:16 }}>
+                    <div>
+                      <div style={{ color:GOLD, fontWeight:800, fontSize:15 }}>{order.id}</div>
+                      <div style={{ color:DARK.muted, fontSize:12, marginTop:2 }}>{timeAgo(order.time)}</div>
+                    </div>
+                    <StatusBadge status={order.status} />
+                  </div>
+
+                  <div style={{ marginBottom:16 }}>
+                    {order.items.map((item,i) => (
+                      <div key={i} style={{
+                        display:"flex", justifyContent:"space-between",
+                        padding:"8px 0", fontSize:14,
+                        borderBottom: i < order.items.length-1 ? `1px solid ${DARK.border}` : "none",
+                      }}>
+                        <span>{item.qty}× {item.name}</span>
+                        <span style={{ color:GOLD }}>{formatKsh(item.price * item.qty)}</span>
+                      </div>
+                    ))}
+                  </div>
+
+                  {order.note && (
+                    <div style={{
+                      background:`${AMBER}12`, borderRadius:8, padding:"8px 12px",
+                      color:AMBER, fontSize:13, marginBottom:16,
+                    }}>📝 {order.note}</div>
+                  )}
+
+                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", flexWrap:"wrap", gap:10 }}>
+                    <div style={{ fontWeight:900, color:GOLD, fontSize:18 }}>{formatKsh(order.total)}</div>
+                    <div style={{ display:"flex", gap:10 }}>
+                      {order.status !== "delivered" && (
+                        <>
+                          {order.status === "ready" && (
+                            <Btn small color={EMERALD_LT} onClick={() => updateStatus(order.id, "delivered")}>
+                              Mark Delivered ✓
+                            </Btn>
+                          )}
+                          {order.status === "new" && (
+                            <Btn small color={AMBER} onClick={() => updateStatus(order.id, "preparing")}>
+                              Start Preparing
+                            </Btn>
+                          )}
+                        </>
+                      )}
+                    </div>
+                  </div>
+                </GlassCard>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
+      {!selectedTable && (
+        <GlassCard hover={false} style={{ padding:32, textAlign:"center" }}>
+          <div style={{ fontSize:48, marginBottom:12, color:DARK.muted }}>👆</div>
+          <div style={{ color:DARK.muted, fontSize:15 }}>Select a table to view its orders</div>
+        </GlassCard>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// MANAGER DASHBOARD
+// ─────────────────────────────────────────────────────────────
+function ManagerDashboard({ orders, setView }) {
+  const [period, setPeriod] = useState("today");
+  const stats = MANAGER_STATS;
+
+  const revenue = { today: stats.todayRevenue, week: stats.weekRevenue, month: stats.monthRevenue };
+  const orderCount = { today: stats.orders.today, week: stats.orders.week, month: stats.orders.month };
+
+  const maxPeak = Math.max(...stats.peakHours.map(h => h.load));
+
+  return (
+    <div style={{ padding:"32px clamp(16px,4%,56px) 60px", minHeight:"calc(100vh - 62px)" }}>
+      {/* Header */}
+      <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:32, flexWrap:"wrap", gap:16 }}>
+        <div>
+          <Eyebrow>Staff View</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:28 }}>📊 Manager Dashboard</h1>
+          <p style={{ color:DARK.muted, fontSize:14, marginTop:4 }}>Revenue, analytics, and food performance</p>
+        </div>
+        <div style={{ display:"flex", gap:8 }}>
+          {["today","week","month"].map(p => (
+            <button key={p} onClick={() => setPeriod(p)} style={{
+              padding:"9px 18px", borderRadius:50, border:"none",
+              cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:700, textTransform:"capitalize",
+              background: period===p ? `linear-gradient(135deg,${GOLD},${GOLD_DK})` : "rgba(255,255,255,.07)",
+              color: period===p ? "#000" : DARK.muted, transition:"all .2s",
+            }}>{p}</button>
+          ))}
+        </div>
+      </div>
+
+      {/* KPI cards */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(200px,1fr))", gap:18, marginBottom:36 }}>
+        {[
+          { icon:"💰", label:"Revenue",       val:formatKsh(revenue[period]),        change:"+12.4%",  color:GOLD       },
+          { icon:"🍽️", label:"Orders",        val:orderCount[period].toLocaleString(),change:"+8 new",  color:EMERALD_LT },
+          { icon:"⭐", label:"Avg Rating",    val:"4.76",                            change:"↑ 0.04",  color:AMBER      },
+          { icon:"⏱️", label:"Avg Wait Time", val:"18 min",                          change:"-2 min",  color:BLUE       },
+          { icon:"👥", label:"Covers",        val: period==="today"?"318":period==="week"?"2 104":"8 820", change:"+6%",  color:PURPLE },
+          { icon:"🔄", label:"Repeat Guests", val:"62%",                             change:"↑ 4pt",   color:RED        },
+        ].map((k,i) => (
+          <div key={k.label} className="p2-fade-up" style={{ animationDelay:`${i*0.06}s` }}>
+            <GlassCard hover={false} style={{ padding:"24px 22px" }}>
+              <div style={{ fontSize:30, marginBottom:12 }}>{k.icon}</div>
+              <div style={{ color:DARK.muted, fontSize:11, fontWeight:700, letterSpacing:"0.08em", marginBottom:6 }}>{k.label.toUpperCase()}</div>
+              <div style={{ fontWeight:900, fontSize:24, color:DARK.text, marginBottom:4 }}>{k.val}</div>
+              <div style={{ color:k.color, fontSize:12, fontWeight:700 }}>{k.change}</div>
+            </GlassCard>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"1.3fr 1fr", gap:24, marginBottom:28 }}>
+
+        {/* Peak Hours Chart */}
+        <GlassCard hover={false} style={{ padding:28 }}>
+          <h3 style={{ fontWeight:800, fontSize:16, marginBottom:20 }}>Peak Hours</h3>
+          <div style={{ display:"flex", gap:3, alignItems:"flex-end", height:140 }}>
+            {stats.peakHours.map(h => {
+              const pct = h.load / maxPeak;
+              const isNow = h.hour === "7pm" || h.hour === "1pm";
+              return (
+                <div key={h.hour} style={{ flex:1, display:"flex", flexDirection:"column", alignItems:"center", gap:4 }}>
+                  <div style={{
+                    width:"100%", borderRadius:"4px 4px 0 0",
+                    height: `${pct * 120}px`,
+                    background: pct > 0.85
+                      ? `linear-gradient(${GOLD},${GOLD_DK})`
+                      : pct > 0.6
+                      ? `${GOLD}55`
+                      : `${GOLD}22`,
+                    transition:"height .5s ease",
+                    border: isNow ? `1px solid ${GOLD}` : "none",
+                  }} />
+                  <span style={{ fontSize:8, color:DARK.muted, transform:"rotate(-45deg)", transformOrigin:"center", whiteSpace:"nowrap" }}>{h.hour}</span>
+                </div>
+              );
+            })}
+          </div>
+          <div style={{ display:"flex", gap:16, marginTop:16 }}>
+            {[{c:`${GOLD}`,l:"Peak (>85%)"},{c:`${GOLD}55`,l:"Busy (>60%)"},{c:`${GOLD}22`,l:"Quiet (<60%)"}].map(x=>(
+              <div key={x.l} style={{ display:"flex", alignItems:"center", gap:6 }}>
+                <div style={{ width:10, height:10, borderRadius:2, background:x.c }} />
+                <span style={{ fontSize:10, color:DARK.muted }}>{x.l}</span>
+              </div>
+            ))}
+          </div>
+        </GlassCard>
+
+        {/* Popular Items */}
+        <GlassCard hover={false} style={{ padding:28 }}>
+          <h3 style={{ fontWeight:800, fontSize:16, marginBottom:20 }}>Top Dishes</h3>
+          <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
+            {stats.popularItems.map((item, i) => {
+              const pct = item.orders / stats.popularItems[0].orders;
+              return (
+                <div key={item.name}>
+                  <div style={{ display:"flex", justifyContent:"space-between", marginBottom:5 }}>
+                    <div style={{ display:"flex", alignItems:"center", gap:8 }}>
+                      <span style={{ color:GOLD, fontWeight:900, fontSize:12, minWidth:18 }}>#{i+1}</span>
+                      <span style={{ fontSize:13, fontWeight:600 }}>{item.name}</span>
+                    </div>
+                    <div style={{ textAlign:"right" }}>
+                      <span style={{ color:EMERALD_LT, fontSize:12, fontWeight:700 }}>{item.orders} orders</span>
+                    </div>
+                  </div>
+                  <div style={{ background:"rgba(255,255,255,.06)", borderRadius:4, height:5, overflow:"hidden" }}>
+                    <div style={{
+                      width:`${pct*100}%`, height:"100%",
+                      background:`linear-gradient(90deg,${GOLD},${GOLD_DK})`,
+                      borderRadius:4, transition:"width .6s ease",
+                    }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </GlassCard>
+      </div>
+
+      {/* Recent orders table */}
+      <GlassCard hover={false} style={{ padding:28 }}>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:20 }}>
+          <h3 style={{ fontWeight:800, fontSize:16 }}>Recent Transactions</h3>
+          <Badge color={EMERALD_LT} dot>Live</Badge>
+        </div>
+        <div style={{ overflowX:"auto" }}>
+          <table style={{ width:"100%", borderCollapse:"collapse" }}>
+            <thead>
+              <tr>
+                {["Order","Table","Restaurant","Items","Total","Status","Time"].map(h => (
+                  <th key={h} style={{
+                    textAlign:"left", padding:"10px 14px",
+                    color:DARK.muted, fontSize:11, fontWeight:700,
+                    letterSpacing:"0.1em", borderBottom:`1px solid ${DARK.border}`,
+                    whiteSpace:"nowrap",
+                  }}>{h}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {orders.map(o => (
+                <tr key={o.id} style={{ borderBottom:`1px solid ${DARK.border}` }}
+                  onMouseEnter={e => e.currentTarget.style.background="rgba(255,255,255,.025)"}
+                  onMouseLeave={e => e.currentTarget.style.background="transparent"}
+                >
+                  <td style={{ padding:"12px 14px", color:GOLD, fontWeight:700, fontSize:13, fontFamily:"monospace" }}>{o.id}</td>
+                  <td style={{ padding:"12px 14px", fontWeight:700 }}>T{o.table}</td>
+              
