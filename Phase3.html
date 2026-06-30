@@ -1,0 +1,1124 @@
+/**
+ * ╔══════════════════════════════════════════════════════════════════╗
+ * ║   MATUNDA LUXURY MALL — PHASE 3                                  ║
+ * ║   Events, Gallery & Offers                                       ║
+ * ║                                                                  ║
+ * ║   Views:                                                         ║
+ * ║   · Events Calendar    — filterable, featured event, countdown   ║
+ * ║   · Event Detail       — poster, full info, booking flow         ║
+ * ║   · My Bookings        — booked events with QR ticket            ║
+ * ║   · Gallery            — masonry grid, lightbox, video support   ║
+ * ║   · Offers             — coupon wall with redeem flow            ║
+ * ╚══════════════════════════════════════════════════════════════════╝
+ */
+
+import { useState, useEffect, useRef, useCallback } from "react";
+
+// ─────────────────────────────────────────────────────────────
+// TOKENS
+// ─────────────────────────────────────────────────────────────
+const GOLD       = "#C9A84C";
+const GOLD_LT    = "#E8C97A";
+const GOLD_DK    = "#9A7730";
+const EMERALD    = "#059669";
+const EMERALD_LT = "#10B981";
+const RED        = "#EF4444";
+const AMBER      = "#F59E0B";
+const PURPLE     = "#8B5CF6";
+const BLUE       = "#38BDF8";
+const PINK       = "#F472B6";
+
+const DARK = {
+  bg:         "#0A0A0A",
+  surface:    "#111111",
+  surfaceAlt: "#161616",
+  card:       "rgba(255,255,255,0.038)",
+  text:       "#F7F5EF",
+  muted:      "#7A7A7A",
+  border:     "rgba(201,168,76,0.16)",
+};
+
+const GLOBAL_CSS = `
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  html { scroll-behavior: smooth; }
+  input, textarea, select, button { font-family: inherit; }
+
+  @keyframes fadeUp    { from { opacity:0; transform:translateY(24px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes fadeIn    { from { opacity:0; } to { opacity:1; } }
+  @keyframes scaleIn   { from { opacity:0; transform:scale(.92); } to { opacity:1; transform:scale(1); } }
+  @keyframes slideIn   { from { opacity:0; transform:translateX(40px); } to { opacity:1; transform:translateX(0); } }
+  @keyframes pulse2    { 0%,100%{opacity:1;} 50%{opacity:.45;} }
+  @keyframes spin      { to { transform:rotate(360deg); } }
+  @keyframes tickFlip  { 0%{transform:rotateX(90deg);opacity:0;} 100%{transform:rotateX(0);opacity:1;} }
+  @keyframes confetti  {
+    0%   { transform:translateY(0) rotate(0);   opacity:1; }
+    100% { transform:translateY(140px) rotate(540deg); opacity:0; }
+  }
+  @keyframes waPulse   { 0%,100%{box-shadow:0 0 0 0 rgba(37,211,102,.5);} 60%{box-shadow:0 0 0 14px rgba(37,211,102,0);} }
+  @keyframes float     { 0%,100%{transform:translateY(0);} 50%{transform:translateY(-8px);} }
+  @keyframes shimmer   { 0%{background-position:-600px 0;} 100%{background-position:600px 0;} }
+  @keyframes playPulse { 0%,100%{transform:scale(1);} 50%{transform:scale(1.12);} }
+
+  ::-webkit-scrollbar       { width:6px; height:6px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:${GOLD}44; border-radius:3px; }
+
+  .p3-fade-up  { animation: fadeUp  .55s cubic-bezier(.22,1,.36,1) both; }
+  .p3-scale-in { animation: scaleIn .4s cubic-bezier(.22,1,.36,1) both; }
+  .p3-slide-in { animation: slideIn .45s cubic-bezier(.22,1,.36,1) both; }
+`;
+
+// ─────────────────────────────────────────────────────────────
+// EVENTS DATA
+// ─────────────────────────────────────────────────────────────
+const CAT_COLORS = {
+  Entertainment: GOLD,
+  Kids:          PINK,
+  Food:          EMERALD_LT,
+  Fashion:       PURPLE,
+  Wellness:      BLUE,
+  Culture:       AMBER,
+};
+
+const EVENTS = [
+  {
+    id:"jazz-wine", title:"Jazz & Wine Evening", cat:"Entertainment",
+    date:"2026-07-12", time:"7:00 PM", endTime:"11:00 PM",
+    venue:"Rooftop Terrace", price:3500, capacity:80, booked:35,
+    emoji:"🎷", gradient:"linear-gradient(135deg,#1a1206,#0e0a18)",
+    desc:"An evening of smooth jazz, curated wines, and gourmet small plates under the Nairobi sky. Featuring the Nairobi Jazz Collective and a sommelier-led wine tasting.",
+    highlights:["Live jazz quartet","5-wine tasting flight","Gourmet canapés","Rooftop sunset views"],
+    featured:true,
+  },
+  {
+    id:"kids-camp", title:"Kids Summer Camp", cat:"Kids",
+    date:"2026-07-15", time:"9:00 AM", endTime:"4:00 PM",
+    venue:"Kids Adventure Zone", price:12000, capacity:30, booked:22,
+    emoji:"🎨", gradient:"linear-gradient(135deg,#1a0a20,#0a1a18)",
+    desc:"Five days of art, cooking, swimming, and adventure workshops for ages 4–12. Includes lunch, all materials, and a certificate of completion.",
+    highlights:["5 full days","Lunch included","Swimming sessions","Take-home crafts"],
+    featured:false,
+  },
+  {
+    id:"food-fest", title:"Gourmet Food Festival", cat:"Food",
+    date:"2026-07-22", time:"12:00 PM", endTime:"9:00 PM",
+    venue:"Ground Floor Atrium", price:1200, capacity:500, booked:312,
+    emoji:"🍴", gradient:"linear-gradient(135deg,#0a1a10,#1a1206)",
+    desc:"Our biggest culinary event. 30+ chefs from 12 countries, live cooking demonstrations, and a grand tasting competition judged by Nairobi's top food critics.",
+    highlights:["30+ chef stations","Live cooking demos","Tasting competition","Live music all day"],
+    featured:false,
+  },
+  {
+    id:"fashion-week", title:"Fashion Week Showcase", cat:"Fashion",
+    date:"2026-08-03", time:"6:00 PM", endTime:"10:00 PM",
+    venue:"Events Arena", price:2000, capacity:200, booked:140,
+    emoji:"👗", gradient:"linear-gradient(135deg,#140a20,#0a0c14)",
+    desc:"Nairobi's top designers unveil their Spring 2027 collections on our runway. Front row seating available. Champagne reception included.",
+    highlights:["12 designer showcases","Champagne reception","Front-row seating tiers","Meet the designers"],
+    featured:false,
+  },
+  {
+    id:"wellness", title:"Wellness & Yoga Retreat", cat:"Wellness",
+    date:"2026-08-10", time:"7:00 AM", endTime:"5:00 PM",
+    venue:"Spa & Rooftop", price:8000, capacity:40, booked:18,
+    emoji:"🧘", gradient:"linear-gradient(135deg,#081420,#0a1a14)",
+    desc:"Full-day retreat including guided meditation, two yoga sessions, spa treatments, and a clean-eating tasting menu prepared by our wellness chef.",
+    highlights:["2 yoga sessions","60-min spa treatment","Clean eating menu","Meditation workshop"],
+    featured:false,
+  },
+  {
+    id:"live-music", title:"Live Music Night", cat:"Entertainment",
+    date:"2026-08-22", time:"8:00 PM", endTime:"12:00 AM",
+    venue:"Outdoor Arena", price:500, capacity:1000, booked:670,
+    emoji:"🎤", gradient:"linear-gradient(135deg,#1a0a0a,#140a1a)",
+    desc:"East Africa's hottest artists perform live at our outdoor Rooftop Arena. Food trucks, bar service, and a dedicated dance floor.",
+    highlights:["3 headline artists","Food truck village","Full bar service","Standing & VIP tiers"],
+    featured:false,
+  },
+  {
+    id:"cultural-fest", title:"Heritage Cultural Festival", cat:"Culture",
+    date:"2026-09-05", time:"10:00 AM", endTime:"6:00 PM",
+    venue:"Ground Floor Atrium", price:0, capacity:600, booked:210,
+    emoji:"🎭", gradient:"linear-gradient(135deg,#1a1400,#0a1a10)",
+    desc:"A free celebration of Kenya's 44 communities — traditional dance, music, craft markets, and storytelling for the whole family.",
+    highlights:["Traditional dance shows","Craft & artisan market","Free entry","Family activities"],
+    featured:false,
+  },
+  {
+    id:"comedy-night", title:"Stand-Up Comedy Night", cat:"Entertainment",
+    date:"2026-09-13", time:"7:30 PM", endTime:"10:00 PM",
+    venue:"Sky Bar & Lounge", price:1500, capacity:120, booked:44,
+    emoji:"🎙️", gradient:"linear-gradient(135deg,#0e0a1a,#1a0a14)",
+    desc:"An evening of laughs with Nairobi's funniest comedians. 18+ event. Drinks and bar snacks available throughout.",
+    highlights:["4 stand-up comedians","18+ event","Full bar","Surprise guest act"],
+    featured:false,
+  },
+];
+
+// ─────────────────────────────────────────────────────────────
+// GALLERY DATA
+// ─────────────────────────────────────────────────────────────
+const GALLERY_ITEMS = [
+  { id:"g1",  label:"Aqua Pool at Sunset",      cat:"Pool",       type:"image", grad:"linear-gradient(135deg,#0a2030,#0a3025)", tall:true,  emoji:"🏊" },
+  { id:"g2",  label:"The Ivory — Tasting Menu", cat:"Dining",     type:"image", grad:"linear-gradient(135deg,#1c1206,#240e00)", tall:false, emoji:"🍽️" },
+  { id:"g3",  label:"Kids Zone — Soft Play",    cat:"Kids",       type:"image", grad:"linear-gradient(135deg,#1c0a24,#0a0c2c)", tall:false, emoji:"🎠" },
+  { id:"g4",  label:"Supermarket Aisles",       cat:"Shopping",   type:"image", grad:"linear-gradient(135deg,#0a1c10,#101c0a)", tall:false, emoji:"🛒" },
+  { id:"g5",  label:"Jazz Night Highlights",    cat:"Events",     type:"video",grad:"linear-gradient(135deg,#0e1a0e,#1c1600)", tall:true,  emoji:"🎷" },
+  { id:"g6",  label:"Rooftop Café Mornings",    cat:"Dining",     type:"image", grad:"linear-gradient(135deg,#1c0e00,#0a0820)", tall:false, emoji:"☕" },
+  { id:"g7",  label:"Spa Treatment Room",       cat:"Wellness",   type:"image", grad:"linear-gradient(135deg,#1c0a14,#0a1820)", tall:false, emoji:"💆" },
+  { id:"g8",  label:"Fashion Floor — Level 2",  cat:"Shopping",   type:"image", grad:"linear-gradient(135deg,#180c28,#0a1420)", tall:false, emoji:"🏪" },
+  { id:"g9",  label:"Heritage Festival Dance",  cat:"Events",     type:"video",grad:"linear-gradient(135deg,#0e1c12,#1c1a0a)", tall:true,  emoji:"🎭" },
+  { id:"g10", label:"Nyama Choma Fire Grill",   cat:"Dining",     type:"image", grad:"linear-gradient(135deg,#1c0800,#1c0e00)", tall:false, emoji:"🔥" },
+  { id:"g11", label:"Splash Zone Fun",          cat:"Kids",       type:"image", grad:"linear-gradient(135deg,#081c2c,#0a2418)", tall:false, emoji:"💦" },
+  { id:"g12", label:"Sky Bar at Night",         cat:"Events",     type:"image", grad:"linear-gradient(135deg,#0a0a1c,#140a18)", tall:false, emoji:"🌃" },
+  { id:"g13", label:"Sushi Bar — Sakura",       cat:"Dining",     type:"image", grad:"linear-gradient(135deg,#06121c,#0a0a16)", tall:false, emoji:"🍣" },
+  { id:"g14", label:"Fashion Week Runway",      cat:"Events",     type:"video",grad:"linear-gradient(135deg,#140a20,#0a0c14)", tall:true,  emoji:"👗" },
+  { id:"g15", label:"Mall Atrium — Daylight",   cat:"Shopping",   type:"image", grad:"linear-gradient(135deg,#1a1810,#0e1410)", tall:false, emoji:"🏬" },
+  { id:"g16", label:"Wellness Yoga Session",    cat:"Wellness",   type:"image", grad:"linear-gradient(135deg,#081420,#0a1a14)", tall:false, emoji:"🧘" },
+];
+
+const GAL_CATS = ["All","Pool","Dining","Kids","Shopping","Events","Wellness"];
+
+// ─────────────────────────────────────────────────────────────
+// OFFERS DATA
+// ─────────────────────────────────────────────────────────────
+const OFFERS_DATA = [
+  { id:"o1", icon:"🍖", title:"20% Off All Grills",      cat:"Restaurant", expires:"2026-07-31", code:"GRILL20",  desc:"Valid Monday to Friday, all grill items across all restaurants.",       color:GOLD,       used:false, terms:"Cannot be combined with other offers. Dine-in only. Excludes alcohol." },
+  { id:"o2", icon:"🧒", title:"Kids Eat Free Sundays",   cat:"Family",     expires:"2026-08-31", code:"KIDSUN",   desc:"One child's meal free per paying adult. Sunday lunch & dinner.",         color:PINK,       used:false, terms:"Children must be 12 or under. Limit 2 free meals per table." },
+  { id:"o3", icon:"🏊", title:"Pool + Spa Bundle",        cat:"Leisure",    expires:"2026-07-20", code:"POOL25",   desc:"Pool access + lounge chair + 1 cocktail. Save Ksh 800.",                color:BLUE,       used:false, terms:"Subject to availability. Booking recommended on weekends." },
+  { id:"o4", icon:"🍸", title:"Happy Hour 4 – 6 PM",      cat:"Bar",        expires:"Ongoing",    code:"HAPPY50",  desc:"50% off all cocktails and selected wines at Sky Bar daily.",            color:EMERALD_LT, used:false, terms:"Valid daily 4–6PM. Selected wines only. Sky Bar location only." },
+  { id:"o5", icon:"🛍️", title:"Shop & Win Lottery",       cat:"Shopping",   expires:"2026-07-31", code:"AUTO",     desc:"Spend Ksh 5 000+ in one visit. Win phones, travel, and more.",          color:PURPLE,     used:false, terms:"Automatic entry. One entry per receipt. Draw held monthly." },
+  { id:"o6", icon:"💆", title:"Spa Tuesday Special",      cat:"Wellness",   expires:"Ongoing",    code:"SPA30",    desc:"30% off all spa services booked and taken on Tuesdays.",               color:AMBER,      used:false, terms:"Booking required 24hrs in advance. Subject to availability." },
+  { id:"o7", icon:"🎬", title:"Date Night Dinner & Movie",cat:"Combo",      expires:"2026-08-15", code:"DATE2",    desc:"3-course dinner for 2 at The Ivory + cinema tickets. Save Ksh 2 200.",  color:RED,        used:false, terms:"Booking required. Cinema voucher valid for 30 days." },
+  { id:"o8", icon:"🎂", title:"Birthday Month Special",   cat:"Family",     expires:"Ongoing",    code:"BDAY15",   desc:"15% off your bill during your birthday month. ID required.",          color:GOLD,       used:false, terms:"Valid ID required showing date of birth. One use per birthday." },
+];
+
+// ─────────────────────────────────────────────────────────────
+// UTILITIES
+// ─────────────────────────────────────────────────────────────
+function formatDate(dateStr) {
+  const d = new Date(dateStr + "T00:00:00");
+  return d.toLocaleDateString("en-GB", { day:"numeric", month:"short", year:"numeric" });
+}
+function formatKsh(n) {
+  return n === 0 ? "Free" : `Ksh ${n.toLocaleString()}`;
+}
+function daysUntil(dateStr) {
+  const diff = new Date(dateStr) - new Date();
+  return Math.max(0, Math.ceil(diff / 86400000));
+}
+
+// ─────────────────────────────────────────────────────────────
+// ATOMIC UI
+// ─────────────────────────────────────────────────────────────
+function GlassCard({ children, style={}, onClick, hover=true }) {
+  const [hov, setHov] = useState(false);
+  return (
+    <div
+      onClick={onClick}
+      onMouseEnter={() => hover && setHov(true)}
+      onMouseLeave={() => hover && setHov(false)}
+      style={{
+        background:    DARK.card,
+        border:        `1px solid ${hov ? GOLD+"44" : DARK.border}`,
+        borderRadius:  18,
+        backdropFilter:"blur(18px)",
+        boxShadow:     hov ? `0 20px 56px rgba(0,0,0,.55),0 0 0 1px ${GOLD}22` : "0 4px 28px rgba(0,0,0,.35)",
+        transform:     hov && onClick ? "translateY(-3px)" : "none",
+        transition:    "all .3s cubic-bezier(.22,1,.36,1)",
+        cursor:        onClick ? "pointer" : "default",
+        ...style,
+      }}
+    >{children}</div>
+  );
+}
+
+function Btn({ children, onClick, variant="primary", color=GOLD, style={}, small=false, disabled=false }) {
+  const [hov, setHov] = useState(false);
+  const pad = small ? "9px 20px" : "13px 28px";
+  const fs  = small ? 12 : 14;
+  const isPrimary = variant === "primary";
+  return (
+    <button
+      disabled={disabled}
+      onClick={onClick}
+      onMouseEnter={() => !disabled && setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        padding: pad, borderRadius:50, fontSize:fs, fontWeight:700,
+        fontFamily:"inherit", cursor: disabled ? "not-allowed" : "pointer",
+        letterSpacing:"0.04em", transition:"all .22s ease",
+        border:     isPrimary ? "none" : `1.5px solid ${hov ? GOLD_LT : color}`,
+        background: isPrimary ? `linear-gradient(135deg, ${hov ? GOLD_LT : color} 0%, ${GOLD_DK} 100%)` : "transparent",
+        color:      isPrimary ? "#0A0A0A" : (hov ? GOLD_LT : color),
+        opacity:    disabled ? 0.45 : 1,
+        transform:  hov && !disabled ? "translateY(-1px)" : "none",
+        boxShadow:  hov && isPrimary && !disabled ? `0 8px 24px ${color}44` : "none",
+        ...style,
+      }}
+    >{children}</button>
+  );
+}
+
+function Badge({ children, color=GOLD, dot=false }) {
+  return (
+    <span style={{
+      display:"inline-flex", alignItems:"center", gap:5,
+      padding:"4px 12px", borderRadius:20,
+      background:`${color}18`, border:`1px solid ${color}44`,
+      color, fontSize:10, fontWeight:700, letterSpacing:"0.14em", textTransform:"uppercase",
+    }}>
+      {dot && <span style={{ width:6, height:6, borderRadius:"50%", background:color, display:"inline-block" }} />}
+      {children}
+    </span>
+  );
+}
+
+function Eyebrow({ children }) {
+  return (
+    <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:12 }}>
+      <span style={{ width:24, height:2, background:GOLD, borderRadius:2, display:"block", flexShrink:0 }} />
+      <span style={{ color:GOLD, fontSize:11, fontWeight:700, letterSpacing:"0.22em", textTransform:"uppercase" }}>{children}</span>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// COUNTDOWN TIMER
+// ─────────────────────────────────────────────────────────────
+function Countdown({ targetDate, targetTime, compact=false }) {
+  const [time, setTime] = useState({ d:0, h:0, m:0, s:0 });
+
+  useEffect(() => {
+    const target = new Date(`${targetDate}T${to24h(targetTime)}`);
+    const tick = () => {
+      const diff = target - new Date();
+      if (diff <= 0) { setTime({d:0,h:0,m:0,s:0}); return; }
+      setTime({
+        d: Math.floor(diff / 86400000),
+        h: Math.floor((diff % 86400000) / 3600000),
+        m: Math.floor((diff % 3600000) / 60000),
+        s: Math.floor((diff % 60000) / 1000),
+      });
+    };
+    tick();
+    const id = setInterval(tick, 1000);
+    return () => clearInterval(id);
+  }, [targetDate, targetTime]);
+
+  const units = [["d","Days"],["h","Hrs"],["m","Min"],["s","Sec"]];
+
+  return (
+    <div style={{ display:"flex", gap:compact?8:14 }}>
+      {units.map(([k,label]) => (
+        <div key={k} style={{ textAlign:"center" }}>
+          <div style={{
+            background:"rgba(201,168,76,.13)", border:`1px solid ${GOLD}44`,
+            borderRadius:compact?8:12, padding:compact?"8px 10px":"14px 18px",
+            minWidth:compact?42:58,
+          }}>
+            <div key={time[k]} style={{
+              color:GOLD, fontSize:compact?16:26, fontWeight:900,
+              animation:"tickFlip .3s ease",
+            }}>{String(time[k]).padStart(2,"0")}</div>
+          </div>
+          <div style={{ color:DARK.muted, fontSize:compact?9:11, marginTop:5 }}>{label}</div>
+        </div>
+      ))}
+    </div>
+  );
+}
+function to24h(t) {
+  const [time, ampm] = t.split(" ");
+  let [h,m] = time.split(":").map(Number);
+  if (ampm === "PM" && h !== 12) h += 12;
+  if (ampm === "AM" && h === 12) h = 0;
+  return `${String(h).padStart(2,"0")}:${String(m).padStart(2,"0")}:00`;
+}
+
+// ─────────────────────────────────────────────────────────────
+// TOP BAR
+// ─────────────────────────────────────────────────────────────
+function TopBar({ view, setView, bookingCount }) {
+  const TABS = [
+    { id:"events",   label:"🎪 Events"   },
+    { id:"gallery",  label:"🖼️ Gallery"  },
+    { id:"offers",   label:"🏷️ Offers"   },
+    { id:"bookings", label:`🎟️ My Bookings${bookingCount>0?` (${bookingCount})`:""}` },
+  ];
+  return (
+    <div style={{
+      position:"sticky", top:0, zIndex:500,
+      background:"rgba(10,10,10,.94)", backdropFilter:"blur(20px)",
+      borderBottom:`1px solid ${DARK.border}`,
+      padding:"0 clamp(16px,4%,60px)",
+      display:"flex", alignItems:"center", justifyContent:"space-between",
+      height:62, gap:24, flexWrap:"wrap",
+    }}>
+      <div style={{ display:"flex", alignItems:"center", gap:10, cursor:"pointer" }}
+        onClick={() => setView("events")}>
+        <div style={{
+          width:36, height:36, borderRadius:9,
+          background:`linear-gradient(135deg,${GOLD},${GOLD_DK})`,
+          display:"flex", alignItems:"center", justifyContent:"center",
+          fontWeight:900, fontSize:18, color:"#000",
+        }}>M</div>
+        <div>
+          <div style={{ fontWeight:800, fontSize:14, lineHeight:1.1 }}>MATUNDA</div>
+          <div style={{ color:GOLD, fontSize:9, letterSpacing:"0.2em", fontWeight:600 }}>PHASE 3 · EVENTS & GALLERY</div>
+        </div>
+      </div>
+
+      <div style={{ display:"flex", gap:6, overflowX:"auto" }}>
+        {TABS.map(t => (
+          <button key={t.id} onClick={() => setView(t.id)} style={{
+            padding:"7px 16px", borderRadius:50, border:"none", cursor:"pointer",
+            fontFamily:"inherit", fontSize:12, fontWeight:700, whiteSpace:"nowrap",
+            background: (view===t.id || (view==="event-detail" && t.id==="events"))
+              ? `linear-gradient(135deg,${GOLD},${GOLD_DK})` : "rgba(255,255,255,.06)",
+            color: (view===t.id || (view==="event-detail" && t.id==="events")) ? "#000" : DARK.muted,
+            transition:"all .2s",
+          }}>{t.label}</button>
+        ))}
+      </div>
+
+      <Badge color={GOLD}>Phase 3 of 4</Badge>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// EVENTS LIST VIEW
+// ─────────────────────────────────────────────────────────────
+function EventsView({ setView, setActiveEvent }) {
+  const [catFilter, setCatFilter] = useState("All");
+  const cats = ["All", ...new Set(EVENTS.map(e => e.cat))];
+  const featured = EVENTS.find(e => e.featured);
+  const filtered = (catFilter === "All" ? EVENTS : EVENTS.filter(e => e.cat === catFilter)).filter(e => !e.featured);
+
+  return (
+    <div style={{ padding:"48px clamp(16px,5%,72px) 80px" }}>
+      {/* Header */}
+      <div className="p3-fade-up" style={{ marginBottom:44 }}>
+        <Eyebrow>Events Calendar</Eyebrow>
+        <h1 style={{ fontSize:"clamp(2rem,5vw,3.6rem)", fontWeight:900, lineHeight:1.08, marginBottom:16 }}>
+          Don't miss what's <span style={{ color:GOLD }}>happening</span>
+        </h1>
+        <p style={{ color:DARK.muted, fontSize:16, lineHeight:1.8, maxWidth:580 }}>
+          From rooftop jazz nights to kids' summer camps — there's always something live at Matunda.
+        </p>
+      </div>
+
+      {/* Featured event */}
+      {featured && (
+        <div className="p3-fade-up" style={{ marginBottom:56 }}>
+          <GlassCard hover={false} style={{ overflow:"hidden", padding:0 }}>
+            <div style={{
+              background:featured.gradient, padding:"44px clamp(24px,4vw,52px)",
+              display:"grid", gridTemplateColumns:"1.2fr 1fr", gap:32, alignItems:"center",
+              position:"relative", overflow:"hidden",
+            }}>
+              <div style={{
+                position:"absolute", right:"-5%", top:"50%", transform:"translateY(-50%)",
+                fontSize:"clamp(120px,16vw,220px)", opacity:.12, filter:"blur(2px)",
+              }}>{featured.emoji}</div>
+
+              <div style={{ position:"relative", zIndex:2 }}>
+                <Badge color={GOLD}>★ Featured Event</Badge>
+                <h2 style={{ fontWeight:900, fontSize:"clamp(1.7rem,3.5vw,2.6rem)", margin:"16px 0 10px" }}>
+                  {featured.emoji} {featured.title}
+                </h2>
+                <p style={{ color:"rgba(247,245,239,.65)", fontSize:14.5, lineHeight:1.8, maxWidth:480, marginBottom:24 }}>
+                  {featured.desc}
+                </p>
+                <div style={{ display:"flex", gap:24, flexWrap:"wrap", marginBottom:28, color:"rgba(247,245,239,.55)", fontSize:13 }}>
+                  <span>📅 {formatDate(featured.date)}</span>
+                  <span>🕖 {featured.time}</span>
+                  <span>📍 {featured.venue}</span>
+                </div>
+                <div style={{ display:"flex", gap:14, flexWrap:"wrap" }}>
+                  <Btn onClick={() => { setActiveEvent(featured); setView("event-detail"); }}>
+                    Book Now — {formatKsh(featured.price)}
+                  </Btn>
+                  <Btn variant="outline" onClick={() => { setActiveEvent(featured); setView("event-detail"); }}>
+                    View Details
+                  </Btn>
+                </div>
+              </div>
+
+              <div style={{ position:"relative", zIndex:2 }}>
+                <div style={{ color:"rgba(247,245,239,.5)", fontSize:11, fontWeight:700, letterSpacing:"0.15em", marginBottom:14 }}>
+                  EVENT STARTS IN
+                </div>
+                <Countdown targetDate={featured.date} targetTime={featured.time} />
+                <div style={{ marginTop:24 }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", fontSize:12, color:"rgba(247,245,239,.5)", marginBottom:6 }}>
+                    <span>{featured.booked} booked</span>
+                    <span>{featured.capacity} capacity</span>
+                  </div>
+                  <div style={{ background:"rgba(255,255,255,.1)", borderRadius:4, height:6, overflow:"hidden" }}>
+                    <div style={{
+                      width:`${(featured.booked/featured.capacity)*100}%`, height:"100%",
+                      background:`linear-gradient(90deg,${GOLD},${GOLD_LT})`, borderRadius:4,
+                    }} />
+                  </div>
+                </div>
+              </div>
+            </div>
+          </GlassCard>
+        </div>
+      )}
+
+      {/* Category filters */}
+      <div className="p3-fade-up" style={{ display:"flex", justifyContent:"space-between", alignItems:"center", marginBottom:32, flexWrap:"wrap", gap:16 }}>
+        <h2 style={{ fontWeight:800, fontSize:22 }}>All Events</h2>
+        <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>
+          {cats.map(c => (
+            <button key={c} onClick={() => setCatFilter(c)} style={{
+              padding:"9px 20px", borderRadius:50, border:"none",
+              cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:600,
+              background: catFilter===c ? `linear-gradient(135deg,${GOLD},${GOLD_DK})` : "rgba(255,255,255,.06)",
+              color: catFilter===c ? "#000" : DARK.muted, transition:"all .2s",
+            }}>{c}</button>
+          ))}
+        </div>
+      </div>
+
+      {/* Event grid */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(320px,1fr))", gap:22 }}>
+        {filtered.map((ev, i) => {
+          const c = CAT_COLORS[ev.cat] || GOLD;
+          const pctFull = (ev.booked / ev.capacity) * 100;
+          const almostFull = pctFull > 80;
+          return (
+            <div key={ev.id} className="p3-fade-up" style={{ animationDelay:`${i*0.06}s` }}>
+              <GlassCard style={{ overflow:"hidden" }} onClick={() => { setActiveEvent(ev); setView("event-detail"); }}>
+                <div style={{
+                  height:120, background:ev.gradient,
+                  display:"flex", alignItems:"center", justifyContent:"space-between",
+                  padding:"20px 24px", position:"relative", overflow:"hidden",
+                }}>
+                  <span style={{ fontSize:54 }}>{ev.emoji}</span>
+                  <div style={{ textAlign:"right" }}>
+                    <Badge color={c}>{ev.cat}</Badge>
+                    {almostFull && (
+                      <div style={{ color:RED, fontSize:11, fontWeight:700, marginTop:8 }}>
+                        🔥 Almost full
+                      </div>
+                    )}
+                  </div>
+                  <div style={{
+                    position:"absolute", inset:0, opacity:.04,
+                    background:"linear-gradient(90deg,transparent,rgba(255,255,255,.6),transparent)",
+                    backgroundSize:"600px 100%", animation:"shimmer 3s infinite", pointerEvents:"none",
+                  }} />
+                </div>
+                <div style={{ padding:"22px 24px 26px" }}>
+                  <h3 style={{ fontWeight:800, fontSize:17, marginBottom:10 }}>{ev.title}</h3>
+                  <p style={{ color:DARK.muted, fontSize:13, lineHeight:1.7, marginBottom:18 }}>{ev.desc.slice(0,90)}…</p>
+                  <div style={{ display:"flex", gap:14, fontSize:12, color:DARK.muted, marginBottom:18, flexWrap:"wrap" }}>
+                    <span>📅 {formatDate(ev.date)}</span>
+                    <span>🕖 {ev.time}</span>
+                  </div>
+                  <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                    <span style={{ color:GOLD, fontWeight:800, fontSize:15 }}>{formatKsh(ev.price)}</span>
+                    <Btn small>{daysUntil(ev.date)}d away →</Btn>
+                  </div>
+                </div>
+              </GlassCard>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// EVENT DETAIL VIEW
+// ─────────────────────────────────────────────────────────────
+function EventDetailView({ event: ev, setView, onBook, isBooked }) {
+  const [seats, setSeats]   = useState(1);
+  const [showBooking, setShowBooking] = useState(false);
+  const [form, setForm]     = useState({ name:"", email:"", phone:"" });
+  const [confirmed, setConfirmed] = useState(false);
+
+  if (!ev) return null;
+  const c = CAT_COLORS[ev.cat] || GOLD;
+  const pctFull = (ev.booked / ev.capacity) * 100;
+  const spotsLeft = ev.capacity - ev.booked;
+
+  const handleConfirm = () => {
+    onBook({ ...ev, seatsBooked:seats, bookingId:`BK-${Math.floor(Math.random()*9000)+1000}`, bookedAt:Date.now(), attendeeName: form.name || "Guest" });
+    setConfirmed(true);
+  };
+
+  return (
+    <div style={{ paddingBottom:80 }}>
+      {/* Poster hero */}
+      <div style={{
+        height:"clamp(260px,36vw,420px)", background:ev.gradient,
+        display:"flex", alignItems:"flex-end", padding:"0 clamp(16px,5%,72px) 40px",
+        position:"relative", overflow:"hidden",
+      }}>
+        <div style={{
+          position:"absolute", right:"4%", top:"50%", transform:"translateY(-50%)",
+          fontSize:"clamp(120px,20vw,240px)", opacity:.14, filter:"blur(2px)",
+        }}>{ev.emoji}</div>
+
+        <button onClick={() => setView("events")} style={{
+          position:"absolute", top:24, left:"clamp(16px,5%,72px)",
+          background:"rgba(0,0,0,.4)", border:`1px solid ${DARK.border}`,
+          color:DARK.text, padding:"8px 18px", borderRadius:50,
+          fontSize:13, cursor:"pointer", fontFamily:"inherit", backdropFilter:"blur(8px)",
+        }}>← All Events</button>
+
+        <div style={{ position:"relative", zIndex:2 }}>
+          <Badge color={c}>{ev.cat}</Badge>
+          {ev.featured && <span style={{ marginLeft:10 }}><Badge color={GOLD}>★ Featured</Badge></span>}
+          <h1 style={{ fontSize:"clamp(2rem,5vw,3.4rem)", fontWeight:900, lineHeight:1.05, margin:"16px 0 8px" }}>
+            {ev.emoji} {ev.title}
+          </h1>
+          <p style={{ color:"rgba(247,245,239,.6)", fontSize:15 }}>{formatDate(ev.date)} · {ev.time} – {ev.endTime}</p>
+        </div>
+      </div>
+
+      <div style={{ padding:"40px clamp(16px,5%,72px)", display:"grid", gridTemplateColumns:"1fr 340px", gap:32, alignItems:"start" }}>
+        {/* LEFT */}
+        <div>
+          <h2 style={{ fontWeight:800, fontSize:20, marginBottom:16 }}>About this event</h2>
+          <p style={{ color:DARK.muted, fontSize:15, lineHeight:1.9, marginBottom:36 }}>{ev.desc}</p>
+
+          <h3 style={{ fontWeight:800, fontSize:17, marginBottom:18 }}>Event Highlights</h3>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))", gap:14, marginBottom:40 }}>
+            {ev.highlights.map(h => (
+              <GlassCard key={h} hover={false} style={{ padding:18, display:"flex", gap:12, alignItems:"center" }}>
+                <span style={{ color:c, fontSize:16 }}>✦</span>
+                <span style={{ fontSize:13.5, fontWeight:600 }}>{h}</span>
+              </GlassCard>
+            ))}
+          </div>
+
+          <h3 style={{ fontWeight:800, fontSize:17, marginBottom:18 }}>Venue & Time</h3>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(160px,1fr))", gap:14 }}>
+            {[
+              { icon:"📍", label:"Venue",    val:ev.venue },
+              { icon:"📅", label:"Date",     val:formatDate(ev.date) },
+              { icon:"🕖", label:"Time",     val:`${ev.time} – ${ev.endTime}` },
+              { icon:"👥", label:"Capacity", val:`${ev.capacity} guests` },
+            ].map(m => (
+              <GlassCard key={m.label} hover={false} style={{ padding:18 }}>
+                <div style={{ fontSize:22, marginBottom:8 }}>{m.icon}</div>
+                <div style={{ color:DARK.muted, fontSize:11, fontWeight:700 }}>{m.label.toUpperCase()}</div>
+                <div style={{ fontWeight:700, fontSize:13, marginTop:4 }}>{m.val}</div>
+              </GlassCard>
+            ))}
+          </div>
+        </div>
+
+        {/* RIGHT: booking panel */}
+        <div style={{ position:"sticky", top:80 }}>
+          <GlassCard hover={false} style={{ padding:28, border:`1px solid ${c}33` }}>
+            {isBooked ? (
+              <div style={{ textAlign:"center", padding:"20px 0" }}>
+                <div style={{ fontSize:48, marginBottom:14 }}>🎟️</div>
+                <div style={{ fontWeight:800, fontSize:16, color:EMERALD_LT, marginBottom:8 }}>You're booked!</div>
+                <p style={{ color:DARK.muted, fontSize:13, marginBottom:18 }}>Check My Bookings for your ticket.</p>
+                <Btn small onClick={() => setView("bookings")}>View My Tickets</Btn>
+              </div>
+            ) : (
+              <>
+                <div style={{ color:GOLD, fontWeight:900, fontSize:28, marginBottom:4 }}>{formatKsh(ev.price)}</div>
+                <div style={{ color:DARK.muted, fontSize:12, marginBottom:24 }}>per seat</div>
+
+                <div style={{ marginBottom:20 }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", fontSize:12, color:DARK.muted, marginBottom:8 }}>
+                    <span>{ev.booked} booked</span>
+                    <span style={{ color: spotsLeft < 20 ? RED : DARK.muted }}>{spotsLeft} spots left</span>
+                  </div>
+                  <div style={{ background:"rgba(255,255,255,.08)", borderRadius:4, height:6, overflow:"hidden" }}>
+                    <div style={{
+                      width:`${pctFull}%`, height:"100%",
+                      background: pctFull > 80 ? `linear-gradient(90deg,${RED},${AMBER})` : `linear-gradient(90deg,${GOLD},${GOLD_LT})`,
+                      borderRadius:4, transition:"width .5s ease",
+                    }} />
+                  </div>
+                </div>
+
+                {/* Seat selector */}
+                <div style={{ marginBottom:20 }}>
+                  <label style={{ display:"block", fontSize:12, color:DARK.muted, fontWeight:700, marginBottom:10 }}>NUMBER OF SEATS</label>
+                  <div style={{ display:"flex", alignItems:"center", gap:14 }}>
+                    <button onClick={() => setSeats(s => Math.max(1,s-1))} style={{
+                      width:36, height:36, borderRadius:"50%", border:`1px solid ${DARK.border}`,
+                      background:"rgba(255,255,255,.06)", color:DARK.text, fontSize:18, cursor:"pointer", fontWeight:700,
+                    }}>−</button>
+                    <span style={{ fontWeight:900, fontSize:20, minWidth:30, textAlign:"center" }}>{seats}</span>
+                    <button onClick={() => setSeats(s => Math.min(8,s+1))} style={{
+                      width:36, height:36, borderRadius:"50%", border:`1px solid ${GOLD}44`,
+                      background:`${GOLD}18`, color:GOLD, fontSize:18, cursor:"pointer", fontWeight:700,
+                    }}>+</button>
+                  </div>
+                </div>
+
+                <div style={{ borderTop:`1px solid ${DARK.border}`, paddingTop:18, marginBottom:20, display:"flex", justifyContent:"space-between" }}>
+                  <span style={{ fontWeight:700 }}>Total</span>
+                  <span style={{ color:GOLD, fontWeight:900, fontSize:20 }}>{formatKsh(ev.price * seats)}</span>
+                </div>
+
+                <Btn style={{ width:"100%", textAlign:"center" }} onClick={() => setShowBooking(true)}>
+                  Book {seats} Seat{seats>1?"s":""} →
+                </Btn>
+              </>
+            )}
+          </GlassCard>
+        </div>
+      </div>
+
+      {/* Booking modal */}
+      {showBooking && !confirmed && (
+        <div style={{
+          position:"fixed", inset:0, zIndex:1000, background:"rgba(0,0,0,.85)",
+          backdropFilter:"blur(14px)", display:"flex", alignItems:"center", justifyContent:"center", padding:20,
+        }} onClick={() => setShowBooking(false)}>
+          <GlassCard hover={false} className="p3-scale-in" style={{ padding:40, maxWidth:460, width:"100%", position:"relative" }} onClick={e => e.stopPropagation()}>
+            <button onClick={() => setShowBooking(false)} style={{
+              position:"absolute", top:18, right:18, background:"none", border:"none", color:DARK.muted, fontSize:22, cursor:"pointer",
+            }}>✕</button>
+            <Eyebrow>Confirm Booking</Eyebrow>
+            <h2 style={{ fontWeight:900, fontSize:22, marginBottom:6 }}>{ev.title}</h2>
+            <p style={{ color:DARK.muted, fontSize:13, marginBottom:24 }}>{seats} seat{seats>1?"s":""} · {formatKsh(ev.price*seats)}</p>
+
+            {["name","email","phone"].map(k => (
+              <div key={k} style={{ marginBottom:14 }}>
+                <label style={{ display:"block", fontSize:11, color:DARK.muted, fontWeight:700, marginBottom:6, textTransform:"uppercase", letterSpacing:"0.08em" }}>
+                  {k === "name" ? "Full Name" : k === "email" ? "Email" : "Phone Number"}
+                </label>
+                <input
+                  type={k === "email" ? "email" : k === "phone" ? "tel" : "text"}
+                  value={form[k]}
+                  onChange={e => setForm(v => ({...v,[k]:e.target.value}))}
+                  placeholder={k === "name" ? "Your full name" : k === "email" ? "your@email.com" : "+254 700 000 000"}
+                  style={{
+                    width:"100%", padding:"12px 14px", borderRadius:10,
+                    border:`1px solid ${DARK.border}`, background:"rgba(255,255,255,.05)",
+                    color:DARK.text, fontSize:14, outline:"none",
+                  }}
+                />
+              </div>
+            ))}
+
+            <Btn style={{ width:"100%", textAlign:"center", marginTop:10 }} onClick={handleConfirm}>
+              Confirm Booking
+            </Btn>
+          </GlassCard>
+        </div>
+      )}
+
+      {/* Confirmation */}
+      {confirmed && (
+        <div style={{
+          position:"fixed", inset:0, zIndex:1000, background:"rgba(0,0,0,.9)",
+          backdropFilter:"blur(16px)", display:"flex", alignItems:"center", justifyContent:"center", padding:20,
+        }}>
+          <div className="p3-scale-in" style={{ textAlign:"center", maxWidth:420 }}>
+            <div style={{ position:"relative", marginBottom:20 }}>
+              <div style={{ fontSize:80 }}>🎉</div>
+              {Array.from({length:8}).map((_,i) => (
+                <div key={i} style={{
+                  position:"absolute", top:"30%", left:`${15+i*10}%`,
+                  fontSize:16, animation:`confetti ${1+Math.random()}s ease-out ${i*0.06}s both`,
+                }}>{["🎊","✨","🎈","⭐"][i%4]}</div>
+              ))}
+            </div>
+            <h2 style={{ fontWeight:900, fontSize:26, color:GOLD, marginBottom:10 }}>Booking Confirmed!</h2>
+            <p style={{ color:DARK.muted, lineHeight:1.8, marginBottom:28 }}>
+              {seats} seat{seats>1?"s":""} for <strong style={{ color:DARK.text }}>{ev.title}</strong> reserved.
+              A confirmation has been sent to {form.email || "your email"}.
+            </p>
+            <div style={{ display:"flex", gap:12, justifyContent:"center" }}>
+              <Btn onClick={() => setView("bookings")}>View My Ticket</Btn>
+              <Btn variant="outline" onClick={() => setView("events")}>Browse More Events</Btn>
+            </div>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// MY BOOKINGS VIEW
+// ─────────────────────────────────────────────────────────────
+function BookingsView({ bookings, setView }) {
+  if (bookings.length === 0) {
+    return (
+      <div style={{ padding:"80px clamp(16px,5%,72px)", textAlign:"center" }}>
+        <div style={{ fontSize:64, marginBottom:20, opacity:.5 }}>🎟️</div>
+        <h2 style={{ fontWeight:800, fontSize:24, marginBottom:10 }}>No bookings yet</h2>
+        <p style={{ color:DARK.muted, marginBottom:28 }}>Book an event to see your tickets here.</p>
+        <Btn onClick={() => setView("events")}>Browse Events</Btn>
+      </div>
+    );
+  }
+
+  return (
+    <div style={{ padding:"48px clamp(16px,5%,72px) 80px" }}>
+      <div className="p3-fade-up" style={{ marginBottom:44 }}>
+        <Eyebrow>Your Tickets</Eyebrow>
+        <h1 style={{ fontSize:"clamp(1.8rem,4vw,2.8rem)", fontWeight:900 }}>
+          My <span style={{ color:GOLD }}>Bookings</span>
+        </h1>
+      </div>
+
+      <div style={{ display:"flex", flexDirection:"column", gap:20 }}>
+        {bookings.map((b, i) => {
+          const c = CAT_COLORS[b.cat] || GOLD;
+          return (
+            <div key={b.bookingId} className="p3-fade-up" style={{ animationDelay:`${i*0.08}s` }}>
+              <GlassCard hover={false} style={{ overflow:"hidden", padding:0 }}>
+                <div style={{ display:"grid", gridTemplateColumns:"1fr 200px" }} className="p3-ticket-grid">
+                  {/* Ticket stub left */}
+                  <div style={{ padding:"28px 32px", background:b.gradient, display:"flex", alignItems:"center", gap:20 }}>
+                    <span style={{ fontSize:48 }}>{b.emoji}</span>
+                    <div>
+                      <Badge color={c}>{b.cat}</Badge>
+                      <h3 style={{ fontWeight:800, fontSize:19, margin:"10px 0 6px" }}>{b.title}</h3>
+                      <div style={{ color:"rgba(247,245,239,.6)", fontSize:13 }}>
+                        📅 {formatDate(b.date)} · 🕖 {b.time} · 📍 {b.venue}
+                      </div>
+                    </div>
+                  </div>
+                  {/* Ticket stub right — QR */}
+                  <div style={{
+                    padding:24, borderLeft:`2px dashed ${DARK.border}`,
+                    display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center",
+                    background:DARK.surfaceAlt,
+                  }}>
+                    <div style={{ background:"#fff", borderRadius:10, padding:8, marginBottom:10 }}>
+                      <div style={{ display:"grid", gridTemplateColumns:"repeat(6,8px)", gap:1.5 }}>
+                        {Array.from({length:36}).map((_,j) => (
+                          <div key={j} style={{
+                            width:8, height:8,
+                            background: Math.sin(j*2.3+i)*Math.cos(j*1.1) > 0.15 ? "#000" : "#fff",
+                          }} />
+                        ))}
+                      </div>
+                    </div>
+                    <div style={{ color:GOLD, fontWeight:800, fontSize:13, fontFamily:"monospace" }}>{b.bookingId}</div>
+                    <div style={{ color:DARK.muted, fontSize:11, marginTop:2 }}>{b.seatsBooked} seat{b.seatsBooked>1?"s":""}</div>
+                  </div>
+                </div>
+              </GlassCard>
+            </div>
+          );
+        })}
+      </div>
+
+      <style>{`
+        @media(max-width:600px){ .p3-ticket-grid{ grid-template-columns:1fr !important; } }
+      `}</style>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// GALLERY VIEW
+// ─────────────────────────────────────────────────────────────
+function GalleryView() {
+  const [cat, setCat] = useState("All");
+  const [lb,  setLb]  = useState(null);
+  const [lbIndex, setLbIndex] = useState(0);
+
+  const items = cat === "All" ? GALLERY_ITEMS : GALLERY_ITEMS.filter(g => g.cat === cat);
+
+  const openLightbox = (item) => {
+    const idx = items.findIndex(i => i.id === item.id);
+    setLbIndex(idx);
+    setLb(item);
+  };
+  const navLightbox = (dir) => {
+    const newIdx = (lbIndex + dir + items.length) % items.length;
+    setLbIndex(newIdx);
+    setLb(items[newIdx]);
+  };
+
+  // Keyboard nav
+  useEffect(() => {
+    if (!lb) return;
+    const handler = (e) => {
+      if (e.key === "ArrowRight") navLightbox(1);
+      if (e.key === "ArrowLeft")  navLightbox(-1);
+      if (e.key === "Escape")     setLb(null);
+    };
+    window.addEventListener("keydown", handler);
+    return () => window.removeEventListener("keydown", handler);
+  }, [lb, lbIndex, items]);
+
+  const videoCount = GALLERY_ITEMS.filter(g => g.type === "video").length;
+
+  return (
+    <div style={{ padding:"48px clamp(16px,5%,72px) 80px" }}>
+      <div className="p3-fade-up" style={{ marginBottom:40 }}>
+        <Eyebrow>Photo & Video Gallery</Eyebrow>
+        <h1 style={{ fontSize:"clamp(2rem,5vw,3.6rem)", fontWeight:900, marginBottom:16 }}>
+          Life at <span style={{ color:GOLD }}>Matunda</span>
+        </h1>
+        <p style={{ color:DARK.muted, fontSize:15, lineHeight:1.8, maxWidth:560 }}>
+          {GALLERY_ITEMS.length} moments captured · {videoCount} videos · Click any item to view full size.
+        </p>
+      </div>
+
+      <div className="p3-fade-up" style={{ display:"flex", gap:10, flexWrap:"wrap", marginBottom:36 }}>
+        {GAL_CATS.map(c => (
+          <button key={c} onClick={() => setCat(c)} style={{
+            padding:"9px 20px", borderRadius:50, border:"none",
+            cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:600,
+            background: cat===c ? `linear-gradient(135deg,${GOLD},${GOLD_DK})` : "rgba(255,255,255,.06)",
+            color: cat===c ? "#000" : DARK.muted, transition:"all .2s",
+          }}>{c}</button>
+        ))}
+      </div>
+
+      {/* Masonry grid */}
+      <div style={{ columns:"3 240px", gap:16 }}>
+        {items.map((g, i) => (
+          <div key={g.id+cat} onClick={() => openLightbox(g)} className="p3-fade-up" style={{
+            breakInside:"avoid", marginBottom:16, borderRadius:16,
+            background:g.grad, cursor:"pointer",
+            height: g.tall ? 320 : 200,
+            display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center",
+            border:`1px solid ${DARK.border}`, position:"relative", overflow:"hidden",
+            animationDelay:`${i*0.04}s`,
+            transition:"transform .3s, box-shadow .3s",
+          }}
+            onMouseEnter={e => { e.currentTarget.style.transform="scale(1.025)"; e.currentTarget.style.boxShadow=`0 18px 48px ${GOLD}22`; }}
+            onMouseLeave={e => { e.currentTarget.style.transform="scale(1)"; e.currentTarget.style.boxShadow="none"; }}
+          >
+            {g.type === "video" && (
+              <div style={{
+                position:"absolute", top:14, right:14,
+                background:"rgba(0,0,0,.5)", borderRadius:"50%", width:32, height:32,
+                display:"flex", alignItems:"center", justifyContent:"center",
+                animation:"playPulse 2s ease-in-out infinite",
+              }}>▶️</div>
+            )}
+            <span style={{ fontSize:g.tall?64:46 }}>{g.emoji}</span>
+            <span style={{ color:"#fff", fontWeight:700, fontSize:14, marginTop:10, textAlign:"center", padding:"0 16px" }}>{g.label}</span>
+            <span style={{ color:"rgba(255,255,255,.5)", fontSize:11, marginTop:4 }}>{g.cat}{g.type==="video" ? " · Video" : ""}</span>
+          </div>
+        ))}
+      </div>
+
+      {/* Lightbox */}
+      {lb && (
+        <div style={{
+          position:"fixed", inset:0, zIndex:2000, background:"rgba(0,0,0,.96)",
+          backdropFilter:"blur(20px)", display:"flex", alignItems:"center", justifyContent:"center",
+        }} onClick={() => setLb(null)}>
+          {/* Prev */}
+          <button onClick={e => { e.stopPropagation(); navLightbox(-1); }} style={{
+            position:"absolute", left:24, top:"50%", transform:"translateY(-50%)",
+            background:"rgba(255,255,255,.08)", border:"none", color:"#fff",
+            width:48, height:48, borderRadius:"50%", fontSize:20, cursor:"pointer",
+          }}>‹</button>
+          {/* Next */}
+          <button onClick={e => { e.stopPropagation(); navLightbox(1); }} style={{
+            position:"absolute", right:24, top:"50%", transform:"translateY(-50%)",
+            background:"rgba(255,255,255,.08)", border:"none", color:"#fff",
+            width:48, height:48, borderRadius:"50%", fontSize:20, cursor:"pointer",
+          }}>›</button>
+
+          <div className="p3-scale-in" style={{ textAlign:"center" }} onClick={e => e.stopPropagation()}>
+            <div style={{
+              width:"min(70vw,400px)", height:"min(50vh,400px)",
+              background:lb.grad, borderRadius:20,
+              display:"flex", flexDirection:"column", alignItems:"center", justifyContent:"center",
+              marginBottom:24, position:"relative",
+            }}>
+              {lb.type === "video" && (
+                <div style={{
+                  position:"absolute", width:70, height:70, borderRadius:"50%",
+                  background:"rgba(255,255,255,.15)", display:"flex", alignItems:"center", justifyContent:"center",
+                  fontSize:28, marginBottom:80, animation:"playPulse 1.6s ease-in-out infinite",
+                }}>▶️</div>
+              )}
+              <div style={{ fontSize:100 }}>{lb.emoji}</div>
+            </div>
+            <h2 style={{ color:"#fff", fontWeight:900, fontSize:26 }}>{lb.label}</h2>
+            <div style={{ color:GOLD, marginTop:8 }}>{lb.cat} {lb.type==="video" && "· Video"}</div>
+            <div style={{ color:"rgba(255,255,255,.4)", fontSize:12, marginTop:12 }}>
+              {lbIndex+1} of {items.length} · Use ← → to navigate
+            </div>
+            <button onClick={() => setLb(null)} style={{
+              marginTop:28, background:"none", border:"1px solid rgba(255,255,255,.2)",
+              color:"rgba(255,255,255,.7)", padding:"11px 30px", borderRadius:50,
+              cursor:"pointer", fontFamily:"inherit", fontSize:13,
+            }}>Close ✕</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// OFFERS VIEW
+// ─────────────────────────────────────────────────────────────
+function OffersView() {
+  const [copied, setCopied]   = useState(null);
+  const [redeemed, setRedeemed] = useState([]);
+  const [activeOffer, setActiveOffer] = useState(null);
+
+  const copy = (code) => {
+    navigator.clipboard.writeText(code).catch(()=>{});
+    setCopied(code);
+    setTimeout(() => setCopied(null), 2200);
+  };
+
+  const redeem = (id) => {
+    setRedeemed(prev => [...prev, id]);
+    setActiveOffer(null);
+  };
+
+  return (
+    <div style={{ padding:"48px clamp(16px,5%,72px) 80px" }}>
+      <div className="p3-fade-up" style={{ marginBottom:44 }}>
+        <Eyebrow>Current Deals</Eyebrow>
+        <h1 style={{ fontSize:"clamp(2rem,5vw,3.6rem)", fontWeight:900, marginBottom:16 }}>
+          Exclusive <span style={{ color:GOLD }}>Offers</span>
+        </h1>
+        <p style={{ color:DARK.muted, fontSize:15, lineHeight:1.8, maxWidth:560 }}>
+          Tap "Redeem" to mark an offer as used at checkout, or copy the code to share. No app download required.
+        </p>
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(330px,1fr))", gap:22 }}>
+        {OFFERS_DATA.map((o, i) => {
+          const isRedeemed = redeemed.includes(o.id);
+          return (
+            <div key={o.id} className="p3-fade-up" style={{ animationDelay:`${i*0.06}s` }}>
+              <GlassCard style={{
+                padding:32, borderTop:`3px solid ${o.color}`,
+                opacity: isRedeemed ? 0.55 : 1,
+                transition:"opacity .3s",
+              }} hover={!isRedeemed}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:18 }}>
+                  <span style={{ fontSize:40 }}>{o.icon}</span>
+                  <div style={{ textAlign:"right" }}>
+                    <Badge color={o.color}>{o.cat}</Badge>
+                    <div style={{ color:DARK.muted, fontSize:11, marginTop:5 }}>
+                      Expires: {o.expires === "Ongoing" ? "Ongoing" : formatDate(o.expires)}
+                    </div>
+                  </div>
+                </div>
+                <h3 style={{ fontWeight:800, fontSize:19, marginBottom:8, color:o.color }}>{o.title}</h3>
+                <p style={{ color:DARK.muted, fontSize:13.5, lineHeight:1.75, marginBottom:20 }}>{o.desc}</p>
+
+                {isRedeemed ? (
+                  <div style={{
+                    background:`${EMERALD_LT}15`, border:`1px solid ${EMERALD_LT}44`,
+                    borderRadius:10, padding:"12px 16px", textAlign:"center",
+                    color:EMERALD_LT, fontWeight:700, fontSize:13,
+                  }}>✓ Redeemed</div>
+                ) : (
+                  <>
+                    <div style={{ display:"flex", gap:10, marginBottom:12 }}>
+                      <div style={{
+                        flex:1, padding:"11px 16px", borderRadius:10,
+                        border:`1px dashed ${o.color}55`, background:"rgba(255,255,255,.03)",
+                        fontFamily:"monospace", fontWeight:700, fontSize:15, color:o.color, letterSpacing:"0.08em",
+                      }}>{o.code}</div>
+                      <button onClick={() => copy(o.code)} style={{
+                        padding:"11px 16px", borderRadius:10, border:"none",
+                        background:`${o.color}22`, color:o.color, fontWeight:700, fontFamily:"inherit", fontSize:12, cursor:"pointer",
+                      }}>{copied===o.code ? "✓" : "Copy"}</button>
+                    </div>
+                    <Btn small style={{ width:"100%", textAlign:"center" }} onClick={() => setActiveOffer(o)}>
+                      Redeem This Offer
+                    </Btn>
+                  </>
+                )}
+              </GlassCard>
+            </div>
+          );
+        })}
+      </div>
+
+      {/* Redeem confirmation modal */}
+      {activeOffer && (
+        <div style={{
+          position:"fixed", inset:0, zIndex:1000, background:"rgba(0,0,0,.85)",
+          backdropFilter:"blur(14px)", display:"flex", alignItems:"center", justifyContent:"center", padding:20,
+        }} onClick={() => setActiveOffer(null)}>
+          <GlassCard hover={false} className="p3-scale-in" style={{ padding:36, maxWidth:420, width:"100%" }} onClick={e => e.stopPropagation()}>
+            <div style={{ fontSize:48, marginBottom:16, textAlign:"center" }}>{activeOffer.icon}</div>
+            <h3 style={{ fontWeight:800, fontSize:20, textAlign:"center", marginBottom:10 }}>{activeOffer.title}</h3>
+            <p style={{ color:DARK.muted, fontSize:13, textAlign:"center", marginBottom:20 }}>
+              Show this screen to staff at checkout to apply the discount.
+            </p>
+            <div style={{
+              background:"rgba(255,255,255,.04)", border:`1px solid ${DARK.border}`,
+              borderRadius:10, padding:16, marginBottom:20,
+            }}>
+              <div style={{ color:DARK.muted, fontSize:11, fontWeight:700, marginBottom:8 }}>TERMS & CONDITIONS</div>
+              <p style={{ color:DARK.muted, fontSize:12.5, lineHeight:1.7 }}>{activeOffer.terms}</p>
+            </div>
+            <div style={{ display:"flex", gap:10 }}>
+              <Btn variant="outline" small style={{ flex:1, textAlign:"center" }} onClick={() => setActiveOffer(null)}>Cancel</Btn>
+              <Btn small color={EMERALD_LT} style={{ flex:1, textAlign:"center" }} onClick={() => redeem(activeOffer.id)}>Confirm Redeem</Btn>
+            </div>
+          </GlassCard>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// ROOT APP
+// ─────────────────────────────────────────────────────────────
+export default function App() {
+  const [view, setView] = useState("events");
+  const [activeEvent, setActiveEvent] = useState(null);
+  const [bookings, setBookings] = useState([]);
+
+  const handleBook = useCallback((booking) => {
+    setBookings(prev => [...prev, booking]);
+  }, []);
+
+  const isEventBooked = (id) => bookings.some(b => b.id === id);
+
+  const render = () => {
+    switch (view) {
+      case "events":        return <EventsView setView={setView} setActiveEvent={setActiveEvent} />;
+      case "event-detail":  return <EventDetailView event={activeEvent} setView={setView} onBook={handleBook} isBooked={activeEvent && isEventBooked(activeEvent.id)} />;
+      case "bookings":      return <BookingsView bookings={bookings} setView={setView} />;
+      case "gallery":       return <GalleryView />;
+      case "offers":        return <OffersView />;
+      default:               return <EventsView setView={setView} setActiveEvent={setActiveEvent} />;
+    }
+  };
+
+  return (
+    <div style={{
+      minHeight:"100vh", background:DARK.bg, color:DARK.text,
+      fontFamily:'"SF Pro Display","Inter",-apple-system,BlinkMacSystemFont,sans-serif',
+    }}>
+      <style>{GLOBAL_CSS}</style>
+
+      <TopBar view={view} setView={setView} bookingCount={bookings.length} />
+      {render()}
+
+      {/* WhatsApp FAB */}
+      <a href="https://wa.me/254700123456" target="_blank" rel="noreferrer" style={{
+        position:"fixed", bottom:28, right:28, zIndex:800,
+        width:52, height:52, borderRadius:"50%", background:"#25D366",
+        display:"flex", alignItems:"center", justifyContent:"center",
+        fontSize:24, textDecoration:"none",
+        animation:"waPulse 2.8s ease-out infinite",
+        boxShadow:"0 4px 18px rgba(37,211,102,.4)",
+      }} title="Chat on WhatsApp">💬</a>
+    </div>
+  );
+}
