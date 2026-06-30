@@ -1,0 +1,2028 @@
+/**
+ * ╔══════════════════════════════════════════════════════════════╗
+ * ║          MATUNDA LUXURY MALL — PHASE 1                       ║
+ * ║          Public Website · Complete · Production-Ready        ║
+ * ║                                                              ║
+ * ║  Pages: Home · About · Explore · Restaurants · Pool ·        ║
+ * ║         Kids · Events · Offers · Gallery · Contact · FAQ     ║
+ * ║                                                              ║
+ * ║  Features:                                                   ║
+ * ║  · Sticky glassmorphism navigation + mobile drawer           ║
+ * ║  · Fullscreen animated hero with slogan rotator              ║
+ * ║  · Scroll-triggered fade/slide animations                    ║
+ * ║  · Animated stat counters                                    ║
+ * ║  · Service cards, testimonials, gallery grid                 ║
+ * ║  · Newsletter signup · Map embed placeholder                 ║
+ * ║  · WhatsApp FAB · Admin portal entry point                   ║
+ * ║  · Full multi-column footer                                  ║
+ * ║  · Dark/Light mode toggle                                    ║
+ * ╚══════════════════════════════════════════════════════════════╝
+ */
+
+import { useState, useEffect, useRef, useCallback, createContext, useContext } from "react";
+
+// ─────────────────────────────────────────────────────────────
+// THEME CONTEXT
+// ─────────────────────────────────────────────────────────────
+const ThemeCtx = createContext({ dark: true, toggle: () => {} });
+
+const LIGHT = {
+  bg:         "#F7F5EF",
+  surface:    "#FFFFFF",
+  surfaceAlt: "#F0EDE5",
+  text:       "#0A0A0A",
+  textMuted:  "#6B6350",
+  border:     "rgba(160,130,60,0.18)",
+  navBg:      "rgba(247,245,239,0.88)",
+};
+const DARK = {
+  bg:         "#0A0A0A",
+  surface:    "#111111",
+  surfaceAlt: "#181818",
+  text:       "#F7F5EF",
+  textMuted:  "#7A7A7A",
+  border:     "rgba(201,168,76,0.18)",
+  navBg:      "rgba(10,10,10,0.88)",
+};
+
+const GOLD       = "#C9A84C";
+const GOLD_LIGHT = "#E8C97A";
+const GOLD_DARK  = "#9A7730";
+const EMERALD    = "#059669";
+const EMERALD_LT = "#10B981";
+
+// ─────────────────────────────────────────────────────────────
+// HOOKS
+// ─────────────────────────────────────────────────────────────
+function useTheme() { return useContext(ThemeCtx); }
+
+function useInView(threshold = 0.14) {
+  const ref = useRef(null);
+  const [visible, setVisible] = useState(false);
+  useEffect(() => {
+    if (!ref.current) return;
+    const io = new IntersectionObserver(
+      ([e]) => { if (e.isIntersecting) setVisible(true); },
+      { threshold }
+    );
+    io.observe(ref.current);
+    return () => io.disconnect();
+  }, [threshold]);
+  return [ref, visible];
+}
+
+function useScrollY() {
+  const [y, setY] = useState(0);
+  useEffect(() => {
+    const h = () => setY(window.scrollY);
+    window.addEventListener("scroll", h, { passive: true });
+    return () => window.removeEventListener("scroll", h);
+  }, []);
+  return y;
+}
+
+function useCounter(target, duration = 1800, active = false) {
+  const [n, setN] = useState(0);
+  useEffect(() => {
+    if (!active) return;
+    let start = null;
+    const step = (ts) => {
+      if (!start) start = ts;
+      const p = Math.min((ts - start) / duration, 1);
+      // Ease-out cubic
+      const ease = 1 - Math.pow(1 - p, 3);
+      setN(Math.floor(ease * target));
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  }, [target, duration, active]);
+  return n;
+}
+
+// ─────────────────────────────────────────────────────────────
+// ATOMIC COMPONENTS
+// ─────────────────────────────────────────────────────────────
+
+/** Animated section reveal wrapper */
+function Reveal({ children, delay = 0, y = 28, style = {} }) {
+  const [ref, visible] = useInView();
+  return (
+    <div ref={ref} style={{
+      opacity:    visible ? 1 : 0,
+      transform:  visible ? "translateY(0)" : `translateY(${y}px)`,
+      transition: `opacity 0.72s cubic-bezier(.22,1,.36,1) ${delay}s,
+                   transform 0.72s cubic-bezier(.22,1,.36,1) ${delay}s`,
+      ...style,
+    }}>
+      {children}
+    </div>
+  );
+}
+
+/** Thin gold rule + eyebrow label */
+function Eyebrow({ children }) {
+  return (
+    <div style={{ display: "flex", alignItems: "center", gap: 12, marginBottom: 14 }}>
+      <span style={{ display: "block", width: 28, height: 2, background: GOLD, borderRadius: 2, flexShrink: 0 }} />
+      <span style={{
+        color: GOLD, fontWeight: 700, fontSize: 11,
+        letterSpacing: "0.22em", textTransform: "uppercase",
+      }}>{children}</span>
+    </div>
+  );
+}
+
+/** Reusable glass card */
+function Card({ children, style = {}, onClick, hover = true }) {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  const [hovered, setHovered] = useState(false);
+  return (
+    <div
+      onClick={onClick}
+      onMouseEnter={() => hover && setHovered(true)}
+      onMouseLeave={() => hover && setHovered(false)}
+      style={{
+        background:    dark ? "rgba(255,255,255,0.035)" : "rgba(255,255,255,0.72)",
+        border:        `1px solid ${T.border}`,
+        borderRadius:  20,
+        backdropFilter: "blur(20px)",
+        WebkitBackdropFilter: "blur(20px)",
+        boxShadow: hovered
+          ? `0 20px 60px rgba(0,0,0,${dark ? 0.55 : 0.12}), 0 0 0 1px ${GOLD}22`
+          : `0 6px 30px rgba(0,0,0,${dark ? 0.38 : 0.08})`,
+        transform:  hovered ? "translateY(-4px)" : "translateY(0)",
+        transition: "all 0.32s cubic-bezier(.22,1,.36,1)",
+        cursor:     onClick ? "pointer" : "default",
+        ...style,
+      }}
+    >
+      {children}
+    </div>
+  );
+}
+
+/** Primary / outline gold button */
+function Btn({ children, variant = "primary", onClick, style = {}, small = false }) {
+  const [hov, setHov] = useState(false);
+  const pad = small ? "10px 22px" : "15px 34px";
+  const fs  = small ? 13 : 14;
+  const isPrimary = variant === "primary";
+  return (
+    <button
+      onClick={onClick}
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        padding:       pad,
+        borderRadius:  50,
+        border:        isPrimary ? "none" : `1.5px solid ${hov ? GOLD_LIGHT : GOLD}`,
+        background:    isPrimary
+          ? `linear-gradient(135deg, ${hov ? GOLD_LIGHT : GOLD} 0%, ${GOLD_DARK} 100%)`
+          : "transparent",
+        color:         isPrimary ? "#0A0A0A" : (hov ? GOLD_LIGHT : GOLD),
+        fontWeight:    700,
+        fontSize:      fs,
+        letterSpacing: "0.05em",
+        cursor:        "pointer",
+        transform:     hov ? "translateY(-2px)" : "translateY(0)",
+        boxShadow:     hov && isPrimary ? `0 10px 30px ${GOLD}40` : "none",
+        transition:    "all 0.25s ease",
+        fontFamily:    "inherit",
+        whiteSpace:    "nowrap",
+        ...style,
+      }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Badge pill */
+function Badge({ children, color = GOLD }) {
+  return (
+    <span style={{
+      display:       "inline-block",
+      padding:       "4px 13px",
+      borderRadius:  20,
+      background:    `${color}1A`,
+      border:        `1px solid ${color}44`,
+      color,
+      fontSize:      10,
+      fontWeight:    700,
+      letterSpacing: "0.12em",
+      textTransform: "uppercase",
+    }}>{children}</span>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// NAVIGATION
+// ─────────────────────────────────────────────────────────────
+const NAV_ITEMS = [
+  { label: "Home",        page: "home" },
+  { label: "About",       page: "about" },
+  { label: "Explore",     page: "explore" },
+  { label: "Restaurants", page: "restaurants" },
+  { label: "Events",      page: "events" },
+  { label: "Gallery",     page: "gallery" },
+  { label: "Offers",      page: "offers" },
+  { label: "Contact",     page: "contact" },
+];
+
+function Navigation({ page, setPage }) {
+  const scrollY        = useScrollY();
+  const [drawer, setDrawer] = useState(false);
+  const { dark, toggle } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  const scrolled = scrollY > 50;
+
+  return (
+    <>
+      <nav style={{
+        position:   "fixed", top: 0, left: 0, right: 0, zIndex: 900,
+        height:     72,
+        padding:    "0 clamp(20px, 5%, 80px)",
+        display:    "flex", alignItems: "center", justifyContent: "space-between",
+        background: scrolled ? T.navBg : "transparent",
+        backdropFilter: scrolled ? "blur(24px)" : "none",
+        WebkitBackdropFilter: scrolled ? "blur(24px)" : "none",
+        borderBottom: scrolled ? `1px solid ${T.border}` : "none",
+        transition:  "all 0.4s ease",
+      }}>
+        {/* Logo */}
+        <button onClick={() => setPage("home")} style={{
+          background: "none", border: "none", cursor: "pointer",
+          display: "flex", alignItems: "center", gap: 10, padding: 0,
+        }}>
+          <div style={{
+            width: 40, height: 40, borderRadius: 11,
+            background: `linear-gradient(135deg, ${GOLD} 0%, ${GOLD_DARK} 100%)`,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            fontWeight: 900, fontSize: 20, color: "#0A0A0A",
+            boxShadow: `0 4px 16px ${GOLD}44`,
+          }}>M</div>
+          <div style={{ lineHeight: 1.15 }}>
+            <div style={{ color: T.text,    fontWeight: 800, fontSize: 15, letterSpacing: "0.04em" }}>MATUNDA</div>
+            <div style={{ color: GOLD,      fontWeight: 600, fontSize:  9, letterSpacing: "0.22em" }}>LUXURY MALL</div>
+          </div>
+        </button>
+
+        {/* Desktop links */}
+        <div style={{ display: "flex", gap: 28, alignItems: "center" }}
+          className="matunda-desktop-nav">
+          {NAV_ITEMS.map(n => (
+            <button key={n.page} onClick={() => setPage(n.page)} style={{
+              background: "none", border: "none", cursor: "pointer",
+              fontFamily: "inherit", fontSize: 13, fontWeight: page === n.page ? 700 : 400,
+              color: page === n.page ? GOLD : T.text,
+              borderBottom: page === n.page ? `2px solid ${GOLD}` : "2px solid transparent",
+              paddingBottom: 2, paddingLeft: 0, paddingRight: 0,
+              transition: "color 0.2s, border-color 0.2s",
+              letterSpacing: "0.02em",
+            }}>{n.label}</button>
+          ))}
+        </div>
+
+        {/* Right cluster */}
+        <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
+          {/* Theme toggle */}
+          <button onClick={toggle} title="Toggle theme" style={{
+            background: dark ? "rgba(255,255,255,0.07)" : "rgba(0,0,0,0.06)",
+            border: `1px solid ${T.border}`,
+            borderRadius: 8, width: 36, height: 36,
+            display: "flex", alignItems: "center", justifyContent: "center",
+            cursor: "pointer", fontSize: 16, transition: "all 0.2s",
+          }}>{dark ? "☀️" : "🌙"}</button>
+
+          <Btn small onClick={() => setPage("admin")}>Admin</Btn>
+
+          {/* Hamburger (mobile) */}
+          <button
+            onClick={() => setDrawer(true)}
+            className="matunda-hamburger"
+            style={{
+              background: "none", border: "none", cursor: "pointer",
+              display: "none", flexDirection: "column", gap: 5, padding: 4,
+            }}>
+            {[0,1,2].map(i => (
+              <span key={i} style={{ display:"block", width:22, height:2, background: T.text, borderRadius:2 }} />
+            ))}
+          </button>
+        </div>
+      </nav>
+
+      {/* Mobile Drawer */}
+      {drawer && (
+        <div style={{
+          position: "fixed", inset: 0, zIndex: 1000,
+          background: "rgba(0,0,0,0.7)", backdropFilter: "blur(6px)",
+        }} onClick={() => setDrawer(false)}>
+          <div onClick={e => e.stopPropagation()} style={{
+            position: "absolute", top: 0, right: 0, bottom: 0, width: 280,
+            background: T.surface, padding: "80px 32px 40px",
+            display: "flex", flexDirection: "column", gap: 8,
+            boxShadow: "-20px 0 60px rgba(0,0,0,0.4)",
+          }}>
+            <button onClick={() => setDrawer(false)} style={{
+              position: "absolute", top: 22, right: 22,
+              background: "none", border: "none", cursor: "pointer",
+              color: T.textMuted, fontSize: 22,
+            }}>✕</button>
+            {NAV_ITEMS.map(n => (
+              <button key={n.page} onClick={() => { setPage(n.page); setDrawer(false); }} style={{
+                background: page === n.page ? `${GOLD}14` : "none",
+                border: "none", cursor: "pointer", fontFamily: "inherit",
+                color: page === n.page ? GOLD : T.text,
+                fontSize: 16, fontWeight: page === n.page ? 700 : 400,
+                textAlign: "left", padding: "13px 16px", borderRadius: 10,
+                transition: "all 0.2s",
+              }}>{n.label}</button>
+            ))}
+            <div style={{ marginTop: "auto" }}>
+              <Btn onClick={() => { setPage("admin"); setDrawer(false); }} style={{ width: "100%", textAlign: "center" }}>
+                Admin Portal
+              </Btn>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Responsive CSS */}
+      <style>{`
+        @media (max-width: 860px) {
+          .matunda-desktop-nav { display: none !important; }
+          .matunda-hamburger   { display: flex !important; }
+        }
+        @keyframes heroSlogan {
+          0%   { opacity:0; transform:translateY(18px); }
+          12%  { opacity:1; transform:translateY(0); }
+          80%  { opacity:1; transform:translateY(0); }
+          100% { opacity:0; transform:translateY(-14px); }
+        }
+        @keyframes orbDrift {
+          from { transform: translate(0,0)    scale(1);   }
+          to   { transform: translate(26px,18px) scale(1.08); }
+        }
+        @keyframes floatY {
+          0%,100% { transform: translateY(0px);  }
+          50%     { transform: translateY(-10px); }
+        }
+        @keyframes scrollArrow {
+          0%,100% { transform: translateX(-50%) translateY(0);  opacity:.6; }
+          50%     { transform: translateX(-50%) translateY(8px); opacity:1; }
+        }
+        @keyframes waPulse {
+          0%,100% { box-shadow: 0 0 0 0 rgba(37,211,102,.5); }
+          60%     { box-shadow: 0 0 0 14px rgba(37,211,102,0); }
+        }
+        @keyframes shimmer {
+          0%   { background-position: -400px 0; }
+          100% { background-position:  400px 0; }
+        }
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        html { scroll-behavior: smooth; }
+      `}</style>
+    </>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// HERO
+// ─────────────────────────────────────────────────────────────
+const SLOGANS = [
+  "Where Luxury Meets Life.",
+  "Every Visit, An Experience.",
+  "Taste. Play. Shop. Celebrate.",
+  "Nairobi's Finest Address.",
+];
+
+function Hero({ setPage }) {
+  const [idx, setIdx]       = useState(0);
+  const [animKey, setAnimKey] = useState(0);
+
+  useEffect(() => {
+    const t = setInterval(() => {
+      setIdx(i => (i + 1) % SLOGANS.length);
+      setAnimKey(k => k + 1);
+    }, 3800);
+    return () => clearInterval(t);
+  }, []);
+
+  return (
+    <section style={{
+      position: "relative", height: "100svh", minHeight: 620,
+      overflow: "hidden", background: "#040404",
+      display: "flex", flexDirection: "column",
+      alignItems: "center", justifyContent: "center",
+    }}>
+      {/* ── Ambient background ── */}
+      <div style={{ position:"absolute", inset:0, overflow:"hidden", pointerEvents:"none" }}>
+        {/* Noise texture overlay */}
+        <div style={{
+          position:"absolute", inset:0, opacity:.03,
+          backgroundImage:`url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)'/%3E%3C/svg%3E")`,
+          backgroundSize: "256px",
+        }} />
+        {/* Gradient mesh */}
+        <div style={{
+          position:"absolute", inset:0,
+          background:"radial-gradient(ellipse 80% 60% at 20% 20%, rgba(201,168,76,.12) 0%, transparent 55%), radial-gradient(ellipse 60% 50% at 80% 70%, rgba(5,150,105,.09) 0%, transparent 55%), radial-gradient(ellipse 50% 40% at 50% 100%, rgba(201,168,76,.06) 0%, transparent 50%)",
+        }} />
+        {/* Animated orbs */}
+        {[
+          { sz:520, t:"8%",  l:"5%",  c:"rgba(201,168,76,.07)",  dur:7 },
+          { sz:640, t:"45%", r:"2%",  c:"rgba(5,150,105,.06)",   dur:9 },
+          { sz:380, b:"5%",  l:"30%", c:"rgba(201,168,76,.05)",  dur:6 },
+        ].map((o,i) => (
+          <div key={i} style={{
+            position:"absolute",
+            top:o.t, left:o.l, right:o.r, bottom:o.b,
+            width:o.sz, height:o.sz, borderRadius:"50%",
+            background:`radial-gradient(circle, ${o.c} 0%, transparent 68%)`,
+            animation:`orbDrift ${o.dur}s ease-in-out infinite alternate`,
+            animationDelay:`${i * 1.2}s`,
+          }} />
+        ))}
+      </div>
+
+      {/* ── Decorative lines ── */}
+      <div style={{
+        position:"absolute", top:0, left:"50%", width:1, height:"18%",
+        background:`linear-gradient(${GOLD}88, transparent)`,
+        transform:"translateX(-50%)",
+      }} />
+
+      {/* ── Main content ── */}
+      <div style={{
+        position:"relative", zIndex:10,
+        textAlign:"center", padding:"0 clamp(20px,6%,100px)",
+        maxWidth:920,
+      }}>
+        {/* Location badge */}
+        <div style={{
+          display:"inline-flex", alignItems:"center", gap:8,
+          background:"rgba(201,168,76,.1)", border:`1px solid ${GOLD}33`,
+          borderRadius:50, padding:"7px 18px", marginBottom:36,
+        }}>
+          <span style={{ width:6, height:6, borderRadius:"50%", background:EMERALD_LT, display:"inline-block" }} />
+          <span style={{
+            color:GOLD, fontSize:11, fontWeight:700,
+            letterSpacing:"0.2em", textTransform:"uppercase",
+          }}>Westlands · Nairobi, Kenya</span>
+        </div>
+
+        {/* Headline */}
+        <h1 style={{
+          color:"#F7F5EF",
+          fontSize:"clamp(2.6rem, 7.5vw, 5.8rem)",
+          fontWeight:900, lineHeight:1.06,
+          letterSpacing:"-0.025em",
+          marginBottom:20,
+        }}>
+          The Mall That{" "}
+          <span style={{
+            background:`linear-gradient(92deg, ${GOLD} 0%, ${GOLD_LIGHT} 50%, ${GOLD} 100%)`,
+            WebkitBackgroundClip:"text", WebkitTextFillColor:"transparent",
+            backgroundClip:"text",
+          }}>Redefines</span>
+          <br />Nairobi Living
+        </h1>
+
+        {/* Animated slogan */}
+        <div style={{ height:34, overflow:"hidden", marginBottom:44 }}>
+          <p key={animKey} style={{
+            color:"rgba(247,245,239,.6)",
+            fontSize:"clamp(.95rem, 2.2vw, 1.28rem)",
+            fontWeight:400, letterSpacing:"0.02em",
+            animation:"heroSlogan 3.8s ease forwards",
+            margin:0,
+          }}>{SLOGANS[idx]}</p>
+        </div>
+
+        {/* CTA row */}
+        <div style={{ display:"flex", gap:14, justifyContent:"center", flexWrap:"wrap" }}>
+          <Btn onClick={() => setPage("explore")}>Explore the Mall</Btn>
+          <Btn variant="outline" onClick={() => setPage("restaurants")}>View Menus</Btn>
+        </div>
+
+        {/* Stat pills */}
+        <div style={{
+          display:"flex", gap:"clamp(24px,4vw,64px)",
+          justifyContent:"center", marginTop:64, flexWrap:"wrap",
+        }}>
+          {[
+            { v:"120+", l:"Stores"         },
+            { v:"28",   l:"Restaurants"    },
+            { v:"5 K+", l:"Daily Visitors" },
+            { v:"40+",  l:"Events / Month" },
+          ].map(s => (
+            <div key={s.l} style={{ textAlign:"center" }}>
+              <div style={{ color:GOLD, fontSize:"clamp(1.4rem,3vw,2rem)", fontWeight:900, lineHeight:1 }}>{s.v}</div>
+              <div style={{ color:"rgba(247,245,239,.45)", fontSize:11, letterSpacing:"0.1em", textTransform:"uppercase", marginTop:5 }}>{s.l}</div>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Scroll indicator */}
+      <div style={{
+        position:"absolute", bottom:36, left:"50%",
+        animation:"scrollArrow 2.2s ease-in-out infinite",
+        display:"flex", flexDirection:"column", alignItems:"center", gap:6,
+      }}>
+        <span style={{ color:"rgba(247,245,239,.35)", fontSize:9, letterSpacing:"0.22em" }}>SCROLL</span>
+        <div style={{ width:1, height:44, background:`linear-gradient(${GOLD}, transparent)` }} />
+      </div>
+    </section>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// HOME — SERVICES GRID
+// ─────────────────────────────────────────────────────────────
+const SERVICES = [
+  { icon:"🛒", title:"Premium Supermarket",     desc:"15 000+ products. Local farms, global brands — under one roof, open 24 hours.", badge:"Open 24/7",    color:GOLD,       page:"explore"     },
+  { icon:"🍽️", title:"Fine Dining & Eateries",  desc:"28 curated restaurants serving cuisine from 12 countries, from casual to fine dining.", badge:"28 Outlets",  color:EMERALD_LT, page:"restaurants" },
+  { icon:"🏊", title:"Aqua Leisure Pool",        desc:"Olympic-grade pool, a heated kids splash zone, and full spa services.",     badge:"New",         color:"#38BDF8",  page:"explore"     },
+  { icon:"🎠", title:"Kids Adventure Zone",      desc:"Safe, supervised play with rides, soft play, and weekend creative workshops.",   badge:"Popular",     color:"#F472B6",  page:"explore"     },
+  { icon:"🎪", title:"Events & Entertainment",   desc:"Monthly concerts, fashion shows, cultural festivals, pop-ups, and markets.",  badge:"Live Events", color:GOLD,       page:"events"      },
+  { icon:"🏪", title:"Fashion & Lifestyle",      desc:"120+ stores spanning luxury brands, local designers, tech, beauty, and home.", badge:"3 Floors",    color:"#A78BFA",  page:"explore"     },
+];
+
+function Services({ setPage }) {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  return (
+    <section style={{ padding:"100px clamp(20px,5%,80px)", background:T.bg }}>
+      <Reveal>
+        <Eyebrow>What We Offer</Eyebrow>
+        <h2 style={{
+          color:T.text, fontWeight:900, marginBottom:64,
+          fontSize:"clamp(1.9rem,4vw,3rem)", lineHeight:1.15, maxWidth:520,
+        }}>
+          One address.{" "}
+          <span style={{ color:GOLD }}>Infinite</span> experiences.
+        </h2>
+      </Reveal>
+      <div style={{
+        display:"grid",
+        gridTemplateColumns:"repeat(auto-fill, minmax(300px,1fr))",
+        gap:22,
+      }}>
+        {SERVICES.map((s, i) => (
+          <Reveal key={s.title} delay={i * 0.07}>
+            <Card style={{ padding:32 }} onClick={() => setPage(s.page)}>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:20 }}>
+                <span style={{ fontSize:40 }}>{s.icon}</span>
+                <Badge color={s.color}>{s.badge}</Badge>
+              </div>
+              <h3 style={{ color:T.text, fontSize:19, fontWeight:800, marginBottom:10 }}>{s.title}</h3>
+              <p  style={{ color:T.textMuted, fontSize:13.5, lineHeight:1.75 }}>{s.desc}</p>
+              <div style={{ marginTop:24, color:s.color, fontSize:13, fontWeight:700 }}>
+                Learn more →
+              </div>
+            </Card>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// HOME — ANIMATED STATS BANNER
+// ─────────────────────────────────────────────────────────────
+const STATS = [
+  { target:120, suffix:"+", label:"Premium Stores"    },
+  { target:28,  suffix:"",  label:"Restaurants"       },
+  { target:5000,suffix:"+", label:"Daily Visitors"    },
+  { target:40,  suffix:"+", label:"Events per Month"  },
+  { target:12,  suffix:"",  label:"Years of Excellence"},
+];
+
+function StatBanner() {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  const [ref, active] = useInView(0.3);
+  return (
+    <div ref={ref} style={{
+      padding:"80px clamp(20px,5%,80px)",
+      background:dark
+        ? "linear-gradient(135deg, #131313 0%, rgba(201,168,76,.05) 100%)"
+        : "linear-gradient(135deg, #EEEAE0 0%, #F7F5EF 100%)",
+      borderTop:`1px solid ${T.border}`,
+      borderBottom:`1px solid ${T.border}`,
+    }}>
+      <div style={{
+        display:"grid",
+        gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))",
+        gap:"40px 24px",
+        textAlign:"center",
+      }}>
+        {STATS.map(s => {
+          const n = useCounter(s.target, 1800, active);
+          return (
+            <div key={s.label}>
+              <div style={{ color:GOLD, fontSize:"clamp(2rem,4vw,3rem)", fontWeight:900, lineHeight:1 }}>
+                {n.toLocaleString()}{s.suffix}
+              </div>
+              <div style={{ color:T.textMuted, fontSize:13, marginTop:8, letterSpacing:"0.06em" }}>{s.label}</div>
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// HOME — FEATURED ZONES (visual showcase strip)
+// ─────────────────────────────────────────────────────────────
+const ZONES = [
+  { emoji:"🏊", title:"Aqua Pool",       sub:"Olympic-grade leisure",        grad:"linear-gradient(135deg,#0f2235,#0a3d2e)", accent:"#38BDF8" },
+  { emoji:"🍽️", title:"Restaurant Row",  sub:"28 cuisines, one address",      grad:"linear-gradient(135deg,#1a1206,#2a1800)", accent:GOLD      },
+  { emoji:"🎠", title:"Kids Zone",       sub:"Adventure for little ones",     grad:"linear-gradient(135deg,#200a2a,#0a1a35)", accent:"#F472B6" },
+  { emoji:"🎪", title:"Event Arena",     sub:"Live every weekend",            grad:"linear-gradient(135deg,#0e1e0e,#1a180a)", accent:EMERALD_LT},
+];
+
+function ZoneShowcase({ setPage }) {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  return (
+    <section style={{ padding:"100px clamp(20px,5%,80px)", background:T.surfaceAlt }}>
+      <Reveal>
+        <Eyebrow>Zones & Spaces</Eyebrow>
+        <h2 style={{ color:T.text, fontWeight:900, fontSize:"clamp(1.9rem,4vw,3rem)", marginBottom:56 }}>
+          Every corner,{" "}<span style={{ color:GOLD }}>designed</span> for you
+        </h2>
+      </Reveal>
+      <div style={{
+        display:"grid",
+        gridTemplateColumns:"repeat(auto-fill,minmax(240px,1fr))",
+        gap:18,
+      }}>
+        {ZONES.map((z,i) => (
+          <Reveal key={z.title} delay={i*0.09}>
+            <div
+              onClick={() => setPage("explore")}
+              style={{
+                borderRadius:20, overflow:"hidden", cursor:"pointer",
+                background:z.grad, border:`1px solid ${z.accent}22`,
+                padding:36, minHeight:220,
+                display:"flex", flexDirection:"column", justifyContent:"flex-end",
+                position:"relative", transition:"transform 0.3s",
+              }}
+              onMouseEnter={e => e.currentTarget.style.transform="scale(1.02)"}
+              onMouseLeave={e => e.currentTarget.style.transform="scale(1)"}
+            >
+              <span style={{ fontSize:54, marginBottom:16, display:"block", animation:"floatY 4s ease-in-out infinite", animationDelay:`${i*0.7}s` }}>{z.emoji}</span>
+              <div style={{ color:"#fff", fontWeight:800, fontSize:20 }}>{z.title}</div>
+              <div style={{ color:z.accent, fontSize:13, marginTop:4 }}>{z.sub}</div>
+            </div>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// HOME — UPCOMING EVENTS PREVIEW
+// ─────────────────────────────────────────────────────────────
+const PREVIEW_EVENTS = [
+  { title:"Jazz & Wine Evening",   date:"Jul 12, 2026", time:"7:00 PM",  cat:"Entertainment", seats:45, price:"Ksh 3 500" },
+  { title:"Kids Summer Camp",      date:"Jul 15–19",    time:"9:00 AM",  cat:"Kids",          seats:20, price:"Ksh 12 000"},
+  { title:"Gourmet Food Festival", date:"Jul 22, 2026", time:"12:00 PM", cat:"Food",          seats:200,price:"Ksh 1 200" },
+  { title:"Fashion Week Showcase", date:"Aug 3, 2026",  time:"6:00 PM",  cat:"Fashion",       seats:150,price:"Ksh 2 000" },
+];
+
+const CAT_COLORS = {
+  Entertainment: GOLD,
+  Kids:          "#F472B6",
+  Food:          EMERALD_LT,
+  Fashion:       "#A78BFA",
+};
+
+function EventsPreview({ setPage }) {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  return (
+    <section style={{ padding:"100px clamp(20px,5%,80px)", background:T.bg }}>
+      <Reveal>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-end", flexWrap:"wrap", gap:24, marginBottom:56 }}>
+          <div>
+            <Eyebrow>Upcoming Events</Eyebrow>
+            <h2 style={{ color:T.text, fontWeight:900, fontSize:"clamp(1.9rem,4vw,3rem)" }}>
+              Don't miss what's{" "}<span style={{ color:GOLD }}>happening</span>
+            </h2>
+          </div>
+          <Btn variant="outline" small onClick={() => setPage("events")}>All Events →</Btn>
+        </div>
+      </Reveal>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(270px,1fr))", gap:20 }}>
+        {PREVIEW_EVENTS.map((ev,i) => {
+          const c = CAT_COLORS[ev.cat] || GOLD;
+          return (
+            <Reveal key={ev.title} delay={i*0.09}>
+              <Card style={{ padding:28 }}>
+                <div style={{ display:"flex", justifyContent:"space-between", marginBottom:16 }}>
+                  <Badge color={c}>{ev.cat}</Badge>
+                  <span style={{ color:T.textMuted, fontSize:12 }}>{ev.seats} seats left</span>
+                </div>
+                <h3 style={{ color:T.text, fontSize:17, fontWeight:800, marginBottom:10 }}>{ev.title}</h3>
+                <div style={{ color:T.textMuted, fontSize:13, marginBottom:20 }}>
+                  📅 {ev.date} &nbsp;·&nbsp; 🕖 {ev.time}
+                </div>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                  <span style={{ color:GOLD, fontWeight:800, fontSize:15 }}>{ev.price}</span>
+                  <Btn small onClick={() => setPage("events")}>Book Now</Btn>
+                </div>
+              </Card>
+            </Reveal>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// HOME — CURRENT OFFERS BANNER
+// ─────────────────────────────────────────────────────────────
+const QUICK_OFFERS = [
+  { icon:"🍖", title:"20% off all Grills",      sub:"Mon–Fri lunch only",         code:"GRILL20"  },
+  { icon:"🧒", title:"Kids eat free Sundays",   sub:"1 child per paying adult",    code:"KIDSUN"   },
+  { icon:"🏊", title:"Pool + Spa bundle",        sub:"Save Ksh 800 per visit",      code:"POOL25"   },
+  { icon:"🍸", title:"Happy Hour 4 – 6 PM",     sub:"50% off cocktails & wine",    code:"HAPPY50"  },
+];
+
+function OffersStrip({ setPage }) {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  return (
+    <section style={{
+      padding:"80px clamp(20px,5%,80px)",
+      background:`linear-gradient(135deg, ${dark?"#0f0f00":"#fffff0"} 0%, ${T.bg} 100%)`,
+    }}>
+      <Reveal>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-end", flexWrap:"wrap", gap:24, marginBottom:48 }}>
+          <div>
+            <Eyebrow>Current Deals</Eyebrow>
+            <h2 style={{ color:T.text, fontWeight:900, fontSize:"clamp(1.9rem,4vw,3rem)" }}>
+              Exclusive <span style={{ color:GOLD }}>offers</span> this week
+            </h2>
+          </div>
+          <Btn variant="outline" small onClick={() => setPage("offers")}>All Offers →</Btn>
+        </div>
+      </Reveal>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))", gap:18 }}>
+        {QUICK_OFFERS.map((o,i) => (
+          <Reveal key={o.code} delay={i*0.08}>
+            <Card style={{ padding:24, borderTop:`3px solid ${GOLD}` }}>
+              <div style={{ fontSize:36, marginBottom:14 }}>{o.icon}</div>
+              <div style={{ color:T.text,     fontWeight:800, fontSize:16, marginBottom:6  }}>{o.title}</div>
+              <div style={{ color:T.textMuted,fontSize:13,   marginBottom:18 }}>{o.sub}</div>
+              <div style={{
+                display:"inline-block", padding:"6px 14px", borderRadius:8,
+                border:`1px dashed ${GOLD}66`,
+                color:GOLD, fontFamily:"monospace", fontWeight:700, fontSize:14, letterSpacing:"0.08em",
+              }}>{o.code}</div>
+            </Card>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// HOME — GALLERY PREVIEW (masonry-style)
+// ─────────────────────────────────────────────────────────────
+const GALLERY_PREVIEW = [
+  { emoji:"🏊", label:"Aqua Pool",       grad:"linear-gradient(135deg,#0a1e35,#0a2a20)", tall:true  },
+  { emoji:"🍽️", label:"Fine Dining",     grad:"linear-gradient(135deg,#1a1206,#200a00)", tall:false },
+  { emoji:"🎠", label:"Kids Zone",       grad:"linear-gradient(135deg,#1a0a20,#0a0a28)", tall:false },
+  { emoji:"🛒", label:"Supermarket",     grad:"linear-gradient(135deg,#0a1a10,#101a0a)", tall:false },
+  { emoji:"🎪", label:"Event Hall",      grad:"linear-gradient(135deg,#0e180e,#1a1500)", tall:true  },
+  { emoji:"☕", label:"Rooftop Café",    grad:"linear-gradient(135deg,#1a0a00,#0a0820)", tall:false },
+];
+
+function GalleryPreview({ setPage }) {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  return (
+    <section style={{ padding:"100px clamp(20px,5%,80px)", background:T.surfaceAlt }}>
+      <Reveal>
+        <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-end", flexWrap:"wrap", gap:24, marginBottom:52 }}>
+          <div>
+            <Eyebrow>Photo Gallery</Eyebrow>
+            <h2 style={{ color:T.text, fontWeight:900, fontSize:"clamp(1.9rem,4vw,3rem)" }}>
+              Life at <span style={{ color:GOLD }}>Matunda</span>
+            </h2>
+          </div>
+          <Btn variant="outline" small onClick={() => setPage("gallery")}>Full Gallery →</Btn>
+        </div>
+      </Reveal>
+
+      {/* Two-column masonry-ish grid */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(3,1fr)", gap:14, maxWidth:1000, margin:"0 auto" }}
+        className="matunda-gallery-grid">
+        {GALLERY_PREVIEW.map((g,i) => (
+          <Reveal key={g.label} delay={i*0.06}>
+            <div
+              onClick={() => setPage("gallery")}
+              style={{
+                borderRadius:16, overflow:"hidden",
+                background:g.grad, cursor:"pointer",
+                height: g.tall ? 300 : 190,
+                display:"flex", flexDirection:"column",
+                alignItems:"center", justifyContent:"center",
+                border:`1px solid ${T.border}`,
+                transition:"transform 0.3s, box-shadow 0.3s",
+              }}
+              onMouseEnter={e => { e.currentTarget.style.transform="scale(1.03)"; e.currentTarget.style.boxShadow=`0 20px 50px ${GOLD}22`; }}
+              onMouseLeave={e => { e.currentTarget.style.transform="scale(1)";    e.currentTarget.style.boxShadow="none"; }}
+            >
+              <span style={{ fontSize:g.tall?60:44 }}>{g.emoji}</span>
+              <span style={{ color:"#fff", fontWeight:700, fontSize:14, marginTop:10 }}>{g.label}</span>
+            </div>
+          </Reveal>
+        ))}
+      </div>
+      <style>{`@media(max-width:600px){.matunda-gallery-grid{grid-template-columns:repeat(2,1fr)!important;}}`}</style>
+    </section>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// HOME — TESTIMONIALS
+// ─────────────────────────────────────────────────────────────
+const TESTIMONIALS = [
+  { name:"Amira Hassan",   role:"Regular Customer",   stars:5, text:"Matunda has completely changed where I spend my weekends. The atmosphere is unmatched — luxury without pretension." },
+  { name:"David Mwangi",   role:"Business Owner",     stars:5, text:"Our flagship store here generates 3× the revenue of our other locations. The clientele quality is exceptional."      },
+  { name:"Sophia Kamau",   role:"Food Critic",        stars:5, text:"The restaurant selection rivals any in East Africa. I've discovered three new favourite chefs since it opened."      },
+];
+
+function Testimonials() {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  return (
+    <section style={{ padding:"100px clamp(20px,5%,80px)", background:T.bg }}>
+      <Reveal style={{ textAlign:"center", marginBottom:60 }}>
+        <Eyebrow>Guest Stories</Eyebrow>
+        <h2 style={{ color:T.text, fontWeight:900, fontSize:"clamp(1.9rem,4vw,3rem)" }}>
+          What our guests <span style={{ color:GOLD }}>say</span>
+        </h2>
+      </Reveal>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))", gap:22 }}>
+        {TESTIMONIALS.map((t,i) => (
+          <Reveal key={t.name} delay={i*0.1}>
+            <Card style={{ padding:36 }}>
+              <div style={{ color:GOLD, fontSize:22, letterSpacing:2, marginBottom:18 }}>
+                {"★".repeat(t.stars)}
+              </div>
+              <p style={{ color:T.text, fontSize:15, lineHeight:1.85, fontStyle:"italic", marginBottom:28 }}>
+                "{t.text}"
+              </p>
+              <div>
+                <div style={{ color:T.text,     fontWeight:700, fontSize:15 }}>{t.name}</div>
+                <div style={{ color:T.textMuted, fontSize:13,   marginTop:3 }}>{t.role}</div>
+              </div>
+            </Card>
+          </Reveal>
+        ))}
+      </div>
+    </section>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// HOME — MAP + NEWSLETTER
+// ─────────────────────────────────────────────────────────────
+function MapNewsletter() {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  const [email, setEmail] = useState("");
+  const [done,  setDone]  = useState(false);
+
+  return (
+    <section style={{ padding:"100px clamp(20px,5%,80px)", background:T.surfaceAlt }}>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))", gap:32 }}>
+        {/* Map */}
+        <Reveal>
+          <Card style={{ padding:36, height:360 }}>
+            <Eyebrow>Find Us</Eyebrow>
+            <h3 style={{ color:T.text, fontSize:21, fontWeight:800, marginBottom:8 }}>Matunda Luxury Mall</h3>
+            <p style={{ color:T.textMuted, fontSize:14, marginBottom:20 }}>Westlands, Nairobi, Kenya</p>
+            <div style={{
+              borderRadius:12, overflow:"hidden",
+              background:dark?"linear-gradient(135deg,#0a1a10,#0a0a18)":"linear-gradient(135deg,#d5e8d5,#d5d5e8)",
+              height:180, display:"flex", alignItems:"center", justifyContent:"center",
+              border:`1px solid ${T.border}`,
+            }}>
+              <div style={{ textAlign:"center", color:T.textMuted }}>
+                <div style={{ fontSize:44, marginBottom:8 }}>📍</div>
+                <div style={{ fontSize:13, fontWeight:600 }}>Westlands, Nairobi</div>
+                <a href="https://maps.google.com" target="_blank" rel="noreferrer"
+                  style={{ color:GOLD, fontSize:12, display:"block", marginTop:6 }}>
+                  Open in Maps →
+                </a>
+              </div>
+            </div>
+          </Card>
+        </Reveal>
+
+        {/* Newsletter */}
+        <Reveal delay={0.15}>
+          <Card style={{ padding:44, height:360, display:"flex", flexDirection:"column", justifyContent:"center" }}>
+            <Eyebrow>Stay Connected</Eyebrow>
+            <h3 style={{ color:T.text, fontSize:24, fontWeight:900, marginBottom:10 }}>
+              Get exclusive <span style={{ color:GOLD }}>offers</span> first
+            </h3>
+            <p style={{ color:T.textMuted, fontSize:14, lineHeight:1.8, marginBottom:28 }}>
+              Subscribe for early access to events, flash sales, and VIP invitations.
+            </p>
+            {done ? (
+              <div style={{ color:EMERALD_LT, fontWeight:700, fontSize:16 }}>
+                ✓ You're subscribed! Welcome to the inner circle.
+              </div>
+            ) : (
+              <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>
+                <input
+                  type="email" placeholder="your@email.com"
+                  value={email} onChange={e => setEmail(e.target.value)}
+                  style={{
+                    flex:1, minWidth:180, padding:"13px 18px", borderRadius:50,
+                    border:`1px solid ${T.border}`,
+                    background:dark?"rgba(255,255,255,.05)":"rgba(0,0,0,.04)",
+                    color:T.text, fontSize:14, outline:"none", fontFamily:"inherit",
+                  }}
+                />
+                <Btn onClick={() => email.includes("@") && setDone(true)}>Subscribe</Btn>
+              </div>
+            )}
+          </Card>
+        </Reveal>
+      </div>
+    </section>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// HOME PAGE — COMPOSITE
+// ─────────────────────────────────────────────────────────────
+function HomePage({ setPage }) {
+  return (
+    <>
+      <Hero       setPage={setPage} />
+      <Services   setPage={setPage} />
+      <StatBanner />
+      <ZoneShowcase setPage={setPage} />
+      <EventsPreview setPage={setPage} />
+      <OffersStrip setPage={setPage} />
+      <GalleryPreview setPage={setPage} />
+      <Testimonials />
+      <MapNewsletter />
+    </>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// ABOUT PAGE
+// ─────────────────────────────────────────────────────────────
+const TIMELINE = [
+  { year:"2012", title:"The Vision",      desc:"Matunda's founders identified a gap in Nairobi's luxury retail landscape and broke ground in Westlands." },
+  { year:"2015", title:"Grand Opening",   desc:"Matunda Luxury Mall welcomed its first visitors with 60 stores and 8 restaurants across two floors."      },
+  { year:"2018", title:"Expansion",       desc:"A third floor, the aqua pool, and the Kids Adventure Zone opened — doubling visitor capacity."            },
+  { year:"2022", title:"Digital Shift",   desc:"QR ordering, a loyalty app, and real-time kitchen systems launched across all F&B outlets."              },
+  { year:"2026", title:"Today",           desc:"120+ stores, 28 restaurants, and 5 000 daily visitors make Matunda the benchmark for East African retail."},
+];
+
+const TEAM = [
+  { name:"James Matunda",    role:"Founder & CEO",       initial:"J" },
+  { name:"Lydia Omondi",     role:"Mall Director",        initial:"L" },
+  { name:"Kevin Njoroge",    role:"Operations Head",      initial:"K" },
+  { name:"Faith Wanjiku",    role:"Marketing Director",   initial:"F" },
+];
+
+function AboutPage() {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  return (
+    <div style={{ paddingTop:72, background:T.bg, color:T.text }}>
+      {/* Hero */}
+      <div style={{
+        padding:"80px clamp(20px,5%,80px)",
+        background:dark
+          ?"linear-gradient(135deg,#080808,#141206)"
+          :"linear-gradient(135deg,#f0ede3,#eae8dc)",
+        borderBottom:`1px solid ${T.border}`,
+      }}>
+        <Reveal>
+          <Eyebrow>Our Story</Eyebrow>
+          <h1 style={{ fontSize:"clamp(2.2rem,5.5vw,4rem)", fontWeight:900, lineHeight:1.1, maxWidth:700, marginBottom:24 }}>
+            Built for{" "}
+            <span style={{ color:GOLD }}>Nairobi.</span>
+            <br/>Loved by{" "}
+            <span style={{ color:GOLD }}>Africa.</span>
+          </h1>
+          <p style={{ color:T.textMuted, fontSize:16, lineHeight:1.85, maxWidth:620 }}>
+            Matunda Luxury Mall was born from a simple belief: that the people of Nairobi deserve a world-class shopping,
+            dining, and leisure destination that celebrates local culture while delivering international standards.
+          </p>
+        </Reveal>
+      </div>
+
+      {/* Mission + Values */}
+      <section style={{ padding:"80px clamp(20px,5%,80px)" }}>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(260px,1fr))", gap:24 }}>
+          {[
+            { icon:"🎯", title:"Our Mission",  text:"To create an unmatched retail, dining, and lifestyle destination that connects communities and elevates everyday life." },
+            { icon:"👁️", title:"Our Vision",   text:"To become East Africa's most beloved luxury mall — a benchmark others aspire to replicate."                          },
+            { icon:"💎", title:"Our Values",   text:"Quality, community, innovation, and inclusivity — every decision is measured against these four principles."           },
+          ].map((v,i) => (
+            <Reveal key={v.title} delay={i*0.1}>
+              <Card style={{ padding:36 }}>
+                <div style={{ fontSize:40, marginBottom:18 }}>{v.icon}</div>
+                <h3 style={{ fontWeight:800, fontSize:18, marginBottom:10 }}>{v.title}</h3>
+                <p  style={{ color:T.textMuted, lineHeight:1.8, fontSize:14 }}>{v.text}</p>
+              </Card>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      {/* Timeline */}
+      <section style={{ padding:"80px clamp(20px,5%,80px)", background:T.surfaceAlt }}>
+        <Reveal><Eyebrow>Our Journey</Eyebrow>
+          <h2 style={{ fontWeight:900, fontSize:"clamp(1.8rem,3.5vw,2.8rem)", marginBottom:56 }}>
+            14 years of <span style={{ color:GOLD }}>milestones</span>
+          </h2>
+        </Reveal>
+        <div style={{ position:"relative", maxWidth:700 }}>
+          <div style={{ position:"absolute", left:16, top:0, bottom:0, width:2, background:`${GOLD}33` }} />
+          {TIMELINE.map((t,i) => (
+            <Reveal key={t.year} delay={i*0.1}>
+              <div style={{ display:"flex", gap:28, marginBottom:44, paddingLeft:52, position:"relative" }}>
+                <div style={{
+                  position:"absolute", left:0, top:4,
+                  width:32, height:32, borderRadius:"50%",
+                  background:`linear-gradient(135deg,${GOLD},${GOLD_DARK})`,
+                  display:"flex", alignItems:"center", justifyContent:"center",
+                  fontWeight:900, fontSize:10, color:"#000",
+                  boxShadow:`0 0 0 4px ${T.bg}`,
+                }}>{t.year.slice(2)}</div>
+                <div>
+                  <div style={{ color:GOLD, fontWeight:700, fontSize:12, letterSpacing:"0.1em", marginBottom:4 }}>{t.year}</div>
+                  <h3 style={{ fontWeight:800, fontSize:18, marginBottom:8 }}>{t.title}</h3>
+                  <p  style={{ color:T.textMuted, lineHeight:1.75, fontSize:14 }}>{t.desc}</p>
+                </div>
+              </div>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+
+      {/* Team */}
+      <section style={{ padding:"80px clamp(20px,5%,80px)" }}>
+        <Reveal><Eyebrow>Leadership</Eyebrow>
+          <h2 style={{ fontWeight:900, fontSize:"clamp(1.8rem,3.5vw,2.8rem)", marginBottom:56 }}>
+            The people behind <span style={{ color:GOLD }}>Matunda</span>
+          </h2>
+        </Reveal>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(200px,1fr))", gap:20 }}>
+          {TEAM.map((m,i) => (
+            <Reveal key={m.name} delay={i*0.1}>
+              <Card style={{ padding:32, textAlign:"center" }}>
+                <div style={{
+                  width:72, height:72, borderRadius:"50%", margin:"0 auto 18px",
+                  background:`linear-gradient(135deg,${GOLD},${GOLD_DARK})`,
+                  display:"flex", alignItems:"center", justifyContent:"center",
+                  fontSize:28, fontWeight:900, color:"#000",
+                  boxShadow:`0 4px 20px ${GOLD}44`,
+                }}>{m.initial}</div>
+                <div style={{ fontWeight:800, fontSize:16 }}>{m.name}</div>
+                <div style={{ color:T.textMuted, fontSize:13, marginTop:4 }}>{m.role}</div>
+              </Card>
+            </Reveal>
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// EXPLORE PAGE
+// ─────────────────────────────────────────────────────────────
+const FLOOR_DATA = [
+  {
+    floor:"Ground Floor",
+    color:EMERALD_LT,
+    icon:"🛒",
+    desc:"The essential hub of Matunda — supermarket, pharmacy, bakery, bank, and customer services.",
+    stores:["Matunda Supermarket", "MedPlus Pharmacy", "Heritage Bakery", "Equity Bank ATM", "Customer Services Desk", "M-Pesa Hub"],
+  },
+  {
+    floor:"First Floor",
+    color:GOLD,
+    icon:"🍽️",
+    desc:"28 restaurants, cafes, juice bars, and a sprawling food court with views over the atrium.",
+    stores:["The Ivory Restaurant", "Swahili Spice", "Nairobi Grill", "Sakura Japanese", "Café Matunda", "The Juice Garden", "Bao Street", "Bella Italia"],
+  },
+  {
+    floor:"Second Floor",
+    color:"#A78BFA",
+    icon:"👗",
+    desc:"Fashion, electronics, beauty, and lifestyle. 80+ stores across a fully air-conditioned promenade.",
+    stores:["Matunda Fashion", "iStore Nairobi", "L'Oréal Beauty Hub", "Sneaker Palace", "The Watch Gallery", "Bookworld", "Toy Kingdom"],
+  },
+  {
+    floor:"Rooftop — Level 3",
+    color:"#F472B6",
+    icon:"🏊",
+    desc:"Open sky, pool, spa, sky bar, and Nairobi's premier events venue with panoramic city views.",
+    stores:["Aqua Leisure Pool", "Sky Bar & Lounge", "Spa by Matunda", "Events Arena (cap. 800)", "Kids Splash Zone", "Sunset Terrace"],
+  },
+];
+
+function ExplorePage() {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  const [activeFloor, setActiveFloor] = useState(0);
+
+  return (
+    <div style={{ paddingTop:72, background:T.bg, color:T.text, minHeight:"100vh" }}>
+      <div style={{ padding:"72px clamp(20px,5%,80px)" }}>
+        <Reveal>
+          <Eyebrow>Mall Directory</Eyebrow>
+          <h1 style={{ fontSize:"clamp(2.2rem,5.5vw,4rem)", fontWeight:900, marginBottom:16 }}>
+            Explore <span style={{ color:GOLD }}>Matunda Mall</span>
+          </h1>
+          <p style={{ color:T.textMuted, maxWidth:580, lineHeight:1.85, marginBottom:56, fontSize:15 }}>
+            Four floors of curated shopping, dining, and entertainment, designed for Nairobi's most discerning visitors.
+          </p>
+        </Reveal>
+
+        {/* Floor tabs */}
+        <div style={{ display:"flex", gap:12, flexWrap:"wrap", marginBottom:40 }}>
+          {FLOOR_DATA.map((f,i) => (
+            <button key={f.floor} onClick={() => setActiveFloor(i)} style={{
+              padding:"11px 22px", borderRadius:50,
+              border:`1.5px solid ${activeFloor===i ? f.color : T.border}`,
+              background: activeFloor===i ? `${f.color}18` : "transparent",
+              color: activeFloor===i ? f.color : T.textMuted,
+              fontWeight:700, fontSize:13, cursor:"pointer",
+              fontFamily:"inherit", transition:"all 0.22s",
+            }}>{f.icon} {f.floor}</button>
+          ))}
+        </div>
+
+        {/* Floor detail */}
+        {FLOOR_DATA.map((f,i) => i===activeFloor && (
+          <Reveal key={f.floor}>
+            <Card style={{ padding:40 }}>
+              <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:40 }}>
+                <div>
+                  <Badge color={f.color}>{f.floor}</Badge>
+                  <h2 style={{ color:T.text, fontSize:26, fontWeight:900, margin:"16px 0 12px" }}>
+                    {f.icon} {f.floor}
+                  </h2>
+                  <p style={{ color:T.textMuted, lineHeight:1.85, fontSize:15 }}>{f.desc}</p>
+                </div>
+                <div>
+                  <div style={{ color:T.textMuted, fontSize:12, fontWeight:700, letterSpacing:"0.1em", marginBottom:16 }}>
+                    OUTLETS ON THIS FLOOR
+                  </div>
+                  <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+                    {f.stores.map(s => (
+                      <div key={s} style={{ display:"flex", alignItems:"center", gap:12 }}>
+                        <span style={{ width:6, height:6, borderRadius:"50%", background:f.color, flexShrink:0, display:"inline-block" }} />
+                        <span style={{ color:T.text, fontSize:14 }}>{s}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+            </Card>
+          </Reveal>
+        ))}
+
+        {/* Mall info cards */}
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(220px,1fr))", gap:18, marginTop:48 }}>
+          {[
+            { icon:"🕗", title:"Opening Hours", info:"Daily  8:00 AM – 10:00 PM" },
+            { icon:"🅿️", title:"Parking",       info:"2 000+ spaces, free 2 hrs" },
+            { icon:"♿", title:"Accessibility",  info:"Lifts, ramps, and helpers" },
+            { icon:"📶", title:"Free WiFi",      info:"Available on all floors"   },
+          ].map((c,i) => (
+            <Reveal key={c.title} delay={i*0.08}>
+              <Card style={{ padding:24 }}>
+                <div style={{ fontSize:32, marginBottom:12 }}>{c.icon}</div>
+                <div style={{ fontWeight:800, fontSize:15 }}>{c.title}</div>
+                <div style={{ color:T.textMuted, fontSize:13, marginTop:5 }}>{c.info}</div>
+              </Card>
+            </Reveal>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// RESTAURANTS PAGE (preview — full system in Phase 2)
+// ─────────────────────────────────────────────────────────────
+const RESTAURANTS_LIST = [
+  { name:"The Ivory",      cuisine:"Continental",  price:"Ksh 2 000–6 000",  rating:4.9, emoji:"🍷", open:true  },
+  { name:"Swahili Spice",  cuisine:"Coastal/Swahili", price:"Ksh 800–2 500",rating:4.8, emoji:"🌶️",open:true  },
+  { name:"Nairobi Grill",  cuisine:"BBQ & Grills", price:"Ksh 1 200–3 500", rating:4.7, emoji:"🔥", open:true  },
+  { name:"Sakura",         cuisine:"Japanese",     price:"Ksh 1 500–4 000", rating:4.8, emoji:"🍣", open:true  },
+  { name:"Café Matunda",   cuisine:"Café & Light", price:"Ksh 400–1 200",   rating:4.6, emoji:"☕", open:true  },
+  { name:"Bella Italia",   cuisine:"Italian",      price:"Ksh 1 000–3 000", rating:4.7, emoji:"🍕", open:false },
+];
+
+function RestaurantsPage({ setPage }) {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  return (
+    <div style={{ paddingTop:72, background:T.bg, color:T.text, minHeight:"100vh" }}>
+      <div style={{ padding:"72px clamp(20px,5%,80px)" }}>
+        <Reveal>
+          <Eyebrow>Food & Dining</Eyebrow>
+          <h1 style={{ fontSize:"clamp(2.2rem,5.5vw,4rem)", fontWeight:900, marginBottom:16 }}>
+            28 ways to <span style={{ color:GOLD }}>eat well</span>
+          </h1>
+          <p style={{ color:T.textMuted, maxWidth:580, lineHeight:1.85, marginBottom:16, fontSize:15 }}>
+            From a quick espresso to a four-course tasting menu, Matunda's restaurant row has East Africa's most diverse dining under one roof.
+          </p>
+          <div style={{ display:"flex", alignItems:"center", gap:12, marginBottom:56 }}>
+            <Badge color={EMERALD_LT}>Full menus available in Phase 2</Badge>
+            <Btn small variant="outline" onClick={() => setPage("admin")}>Admin: Manage Menus</Btn>
+          </div>
+        </Reveal>
+
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))", gap:22 }}>
+          {RESTAURANTS_LIST.map((r,i) => (
+            <Reveal key={r.name} delay={i*0.08}>
+              <Card style={{ padding:30 }}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:18 }}>
+                  <span style={{ fontSize:44 }}>{r.emoji}</span>
+                  <span style={{
+                    fontSize:12, fontWeight:700, padding:"4px 10px", borderRadius:20,
+                    background: r.open ? `${EMERALD}22` : "rgba(150,150,150,.15)",
+                    color: r.open ? EMERALD_LT : T.textMuted,
+                  }}>{r.open?"● Open":"○ Closed"}</span>
+                </div>
+                <h3 style={{ fontWeight:800, fontSize:19, marginBottom:6 }}>{r.name}</h3>
+                <div style={{ color:T.textMuted, fontSize:13, marginBottom:4 }}>{r.cuisine}</div>
+                <div style={{ color:GOLD, fontWeight:700, fontSize:13, marginBottom:20 }}>{r.price}</div>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"center" }}>
+                  <span style={{ color:GOLD, fontWeight:800 }}>★ {r.rating}</span>
+                  <Btn small>View Menu →</Btn>
+                </div>
+              </Card>
+            </Reveal>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// EVENTS PAGE (preview — full system in Phase 3)
+// ─────────────────────────────────────────────────────────────
+const ALL_EVENTS = [
+  { title:"Jazz & Wine Evening",   date:"Jul 12, 2026",  time:"7:00 PM",  cat:"Entertainment", price:"Ksh 3 500", cap:80,  desc:"An evening of smooth jazz, curated wines, and gourmet small plates on the rooftop terrace." },
+  { title:"Kids Summer Camp",      date:"Jul 15–19",     time:"9:00 AM",  cat:"Kids",          price:"Ksh 12 000",cap:30,  desc:"Five days of art, cooking, swimming, and adventure workshops for ages 4–12."                 },
+  { title:"Gourmet Food Festival", date:"Jul 22, 2026",  time:"12:00 PM", cat:"Food",          price:"Ksh 1 200", cap:500, desc:"30+ chefs, live cooking demos, international cuisine, and a grand tasting competition."      },
+  { title:"Fashion Week Showcase", date:"Aug 3, 2026",   time:"6:00 PM",  cat:"Fashion",       price:"Ksh 2 000", cap:200, desc:"Nairobi's top designers unveil their Spring 2027 collections on our runway."                 },
+  { title:"Wellness Retreat",      date:"Aug 10, 2026",  time:"7:00 AM",  cat:"Wellness",      price:"Ksh 8 000", cap:40,  desc:"Full-day retreat: meditation, yoga, spa treatments, and clean dining."                       },
+  { title:"Live Music Night",      date:"Aug 22, 2026",  time:"8:00 PM",  cat:"Entertainment", price:"Ksh 500",   cap:1000,desc:"East Africa's hottest artists perform live at our outdoor Rooftop Arena."                    },
+];
+
+function EventsPage() {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  const [modal, setModal] = useState(null);
+  const [catFilter, setCatFilter] = useState("All");
+  const cats = ["All", ...new Set(ALL_EVENTS.map(e=>e.cat))];
+  const filtered = catFilter==="All" ? ALL_EVENTS : ALL_EVENTS.filter(e=>e.cat===catFilter);
+
+  return (
+    <div style={{ paddingTop:72, background:T.bg, color:T.text, minHeight:"100vh" }}>
+      <div style={{ padding:"72px clamp(20px,5%,80px)" }}>
+        {/* Featured hero event */}
+        <Reveal>
+          <Card style={{
+            padding:48, marginBottom:60,
+            background:dark
+              ?"linear-gradient(135deg,rgba(201,168,76,.07),rgba(5,150,105,.05))"
+              :"linear-gradient(135deg,rgba(201,168,76,.1),rgba(5,150,105,.06))",
+          }}>
+            <Badge color={GOLD}>Featured Event</Badge>
+            <h2 style={{ fontWeight:900, fontSize:"clamp(1.6rem,3.5vw,2.6rem)", margin:"16px 0 10px" }}>
+              Gourmet Food Festival 2026
+            </h2>
+            <p style={{ color:T.textMuted, fontSize:15, lineHeight:1.85, maxWidth:600, marginBottom:28 }}>
+              Our biggest culinary event. 30+ chefs from 12 countries, live cooking demonstrations, and a grand tasting competition. 500 seats. July 22nd.
+            </p>
+            <div style={{ display:"flex", gap:14, flexWrap:"wrap" }}>
+              <Btn onClick={() => setModal(ALL_EVENTS[2])}>Book Now — Ksh 1 200</Btn>
+              <Btn variant="outline">View Poster</Btn>
+            </div>
+          </Card>
+        </Reveal>
+
+        <Reveal>
+          <Eyebrow>Events Calendar</Eyebrow>
+          <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-end", flexWrap:"wrap", gap:20, marginBottom:40 }}>
+            <h1 style={{ fontWeight:900, fontSize:"clamp(1.8rem,4vw,3rem)" }}>
+              Upcoming <span style={{ color:GOLD }}>Events</span>
+            </h1>
+            <div style={{ display:"flex", gap:10, flexWrap:"wrap" }}>
+              {cats.map(c => (
+                <button key={c} onClick={() => setCatFilter(c)} style={{
+                  padding:"9px 18px", borderRadius:50, border:"none",
+                  cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:600,
+                  background: catFilter===c ? `linear-gradient(135deg,${GOLD},${GOLD_DARK})` : (dark?"rgba(255,255,255,.07)":"rgba(0,0,0,.06)"),
+                  color: catFilter===c ? "#000" : T.textMuted,
+                  transition:"all .2s",
+                }}>{c}</button>
+              ))}
+            </div>
+          </div>
+        </Reveal>
+
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))", gap:20 }}>
+          {filtered.map((ev,i) => {
+            const c = CAT_COLORS[ev.cat]||GOLD;
+            return (
+              <Reveal key={ev.title} delay={i*0.07}>
+                <Card style={{ padding:28, cursor:"pointer" }} onClick={() => setModal(ev)}>
+                  <div style={{ display:"flex", justifyContent:"space-between", marginBottom:16 }}>
+                    <Badge color={c}>{ev.cat}</Badge>
+                    <span style={{ color:GOLD, fontWeight:800, fontSize:14 }}>{ev.price}</span>
+                  </div>
+                  <h3 style={{ fontWeight:800, fontSize:18, marginBottom:8 }}>{ev.title}</h3>
+                  <p  style={{ color:T.textMuted, fontSize:13, lineHeight:1.7, marginBottom:18 }}>{ev.desc}</p>
+                  <div style={{ color:T.textMuted, fontSize:12, borderTop:`1px solid ${T.border}`, paddingTop:16 }}>
+                    📅 {ev.date} &nbsp;·&nbsp; 🕖 {ev.time} &nbsp;·&nbsp; 👥 {ev.cap} seats
+                  </div>
+                </Card>
+              </Reveal>
+            );
+          })}
+        </div>
+      </div>
+
+      {/* Event detail modal */}
+      {modal && (
+        <div style={{
+          position:"fixed", inset:0, zIndex:2000,
+          background:"rgba(0,0,0,.85)", backdropFilter:"blur(12px)",
+          display:"flex", alignItems:"center", justifyContent:"center", padding:20,
+        }} onClick={() => setModal(null)}>
+          <Card style={{ padding:48, maxWidth:540, width:"100%", position:"relative" }}
+            onClick={e => e.stopPropagation()} hover={false}>
+            <button onClick={() => setModal(null)} style={{
+              position:"absolute", top:20, right:20,
+              background:"none", border:"none", color:T.textMuted, fontSize:22, cursor:"pointer",
+            }}>✕</button>
+            <Badge color={CAT_COLORS[modal.cat]||GOLD}>{modal.cat}</Badge>
+            <h2 style={{ fontWeight:900, fontSize:26, margin:"16px 0 12px" }}>{modal.title}</h2>
+            <p  style={{ color:T.textMuted, lineHeight:1.85, marginBottom:28 }}>{modal.desc}</p>
+            <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14, marginBottom:32 }}>
+              {[["Date",modal.date],["Time",modal.time],["Capacity",`${modal.cap} seats`],["Ticket",modal.price]].map(([k,v])=>(
+                <div key={k} style={{
+                  background:dark?"rgba(255,255,255,.04)":"rgba(0,0,0,.04)",
+                  borderRadius:10, padding:16,
+                }}>
+                  <div style={{ color:T.textMuted, fontSize:11, fontWeight:700, marginBottom:4 }}>{k}</div>
+                  <div style={{ fontWeight:800 }}>{v}</div>
+                </div>
+              ))}
+            </div>
+            <Btn style={{ width:"100%", textAlign:"center" }}>Register for This Event</Btn>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// GALLERY PAGE (preview — full system in Phase 3)
+// ─────────────────────────────────────────────────────────────
+const GALLERY_ITEMS = [
+  { emoji:"🏊",  label:"Aqua Pool",       cat:"Pool",       grad:"linear-gradient(135deg,#0b2030,#0a3025)", tall:true  },
+  { emoji:"🍽️",  label:"Fine Dining",     cat:"Dining",     grad:"linear-gradient(135deg,#201208,#280e00)", tall:false },
+  { emoji:"🎠",  label:"Kids Zone",       cat:"Kids",       grad:"linear-gradient(135deg,#200a28,#0a0c30)", tall:false },
+  { emoji:"🛒",  label:"Supermarket",     cat:"Shopping",   grad:"linear-gradient(135deg,#0a1c10,#121c0a)", tall:false },
+  { emoji:"🎪",  label:"Events Hall",     cat:"Events",     grad:"linear-gradient(135deg,#0e1a0e,#1c1600)", tall:true  },
+  { emoji:"☕",  label:"Rooftop Café",    cat:"Dining",     grad:"linear-gradient(135deg,#1c0e00,#0a0820)", tall:false },
+  { emoji:"🧴",  label:"Spa & Wellness",  cat:"Wellness",   grad:"linear-gradient(135deg,#200a14,#0a1820)", tall:false },
+  { emoji:"🏪",  label:"Fashion Floor",   cat:"Shopping",   grad:"linear-gradient(135deg,#1a0c2a,#0a1420)", tall:false },
+  { emoji:"🎭",  label:"Art Corner",      cat:"Events",     grad:"linear-gradient(135deg,#0e1c12,#1c1a0a)", tall:true  },
+];
+const GAL_CATS = ["All","Pool","Dining","Kids","Shopping","Events","Wellness"];
+
+function GalleryPage() {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  const [cat, setCat] = useState("All");
+  const [lb,  setLb]  = useState(null);
+  const items = cat==="All" ? GALLERY_ITEMS : GALLERY_ITEMS.filter(g=>g.cat===cat);
+
+  return (
+    <div style={{ paddingTop:72, background:T.bg, color:T.text, minHeight:"100vh" }}>
+      <div style={{ padding:"72px clamp(20px,5%,80px)" }}>
+        <Reveal>
+          <Eyebrow>Photo Gallery</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:"clamp(2.2rem,5.5vw,4rem)", marginBottom:40 }}>
+            Life at <span style={{ color:GOLD }}>Matunda</span>
+          </h1>
+        </Reveal>
+
+        <div style={{ display:"flex", gap:10, flexWrap:"wrap", marginBottom:40 }}>
+          {GAL_CATS.map(c => (
+            <button key={c} onClick={() => setCat(c)} style={{
+              padding:"9px 20px", borderRadius:50, border:"none",
+              cursor:"pointer", fontFamily:"inherit", fontSize:13, fontWeight:600,
+              background: cat===c ? `linear-gradient(135deg,${GOLD},${GOLD_DARK})` : (dark?"rgba(255,255,255,.07)":"rgba(0,0,0,.06)"),
+              color: cat===c ? "#000" : T.textMuted, transition:"all .2s",
+            }}>{c}</button>
+          ))}
+        </div>
+
+        {/* Masonry grid */}
+        <div style={{ columns:"3 240px", gap:16 }}>
+          {items.map((g,i) => (
+            <div key={g.label+cat} style={{
+              breakInside:"avoid", marginBottom:16, borderRadius:16,
+              background:g.grad, cursor:"pointer",
+              height: g.tall ? 310 : 190,
+              display:"flex", flexDirection:"column",
+              alignItems:"center", justifyContent:"center",
+              border:`1px solid ${T.border}`,
+              transition:"transform .3s, box-shadow .3s",
+              animation:`heroSlogan .4s ease ${i*.05}s both`,
+            }}
+              onClick={() => setLb(g)}
+              onMouseEnter={e => { e.currentTarget.style.transform="scale(1.025)"; e.currentTarget.style.boxShadow=`0 18px 48px ${GOLD}22`; }}
+              onMouseLeave={e => { e.currentTarget.style.transform="scale(1)";     e.currentTarget.style.boxShadow="none"; }}
+            >
+              <span style={{ fontSize:g.tall?64:48 }}>{g.emoji}</span>
+              <span style={{ color:"#fff", fontWeight:700, fontSize:15, marginTop:10 }}>{g.label}</span>
+              <span style={{ color:"rgba(255,255,255,.5)", fontSize:12, marginTop:4 }}>{g.cat}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Lightbox */}
+      {lb && (
+        <div style={{
+          position:"fixed", inset:0, zIndex:2000,
+          background:"rgba(0,0,0,.96)", backdropFilter:"blur(20px)",
+          display:"flex", alignItems:"center", justifyContent:"center", cursor:"pointer",
+        }} onClick={() => setLb(null)}>
+          <div style={{ textAlign:"center" }}>
+            <div style={{ fontSize:120, marginBottom:24 }}>{lb.emoji}</div>
+            <h2 style={{ color:"#fff", fontWeight:900, fontSize:32 }}>{lb.label}</h2>
+            <div style={{ color:GOLD, marginTop:8 }}>{lb.cat}</div>
+            <button onClick={() => setLb(null)} style={{
+              marginTop:36, background:"none", border:`1px solid rgba(255,255,255,.2)`,
+              color:"rgba(255,255,255,.7)", padding:"12px 32px", borderRadius:50,
+              cursor:"pointer", fontFamily:"inherit", fontSize:14,
+            }}>Close ✕</button>
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// OFFERS PAGE
+// ─────────────────────────────────────────────────────────────
+const OFFERS_DATA = [
+  { icon:"🍖", title:"20% Off All Grills",       cat:"Restaurant", expires:"Jul 31",  code:"GRILL20", desc:"Valid Monday to Friday, all grill items across all restaurants.", color:GOLD       },
+  { icon:"🧒", title:"Kids Eat Free Sundays",     cat:"Family",     expires:"Aug 31",  code:"KIDSUN",  desc:"One child's meal free per paying adult. Sunday lunch & dinner.", color:"#F472B6"  },
+  { icon:"🏊", title:"Pool + Spa Bundle",          cat:"Leisure",    expires:"Jul 20",  code:"POOL25",  desc:"Pool access + lounge chair + 1 cocktail. Save Ksh 800.",        color:"#38BDF8"  },
+  { icon:"🍸", title:"Happy Hour 4 – 6 PM",        cat:"Bar",        expires:"Ongoing", code:"HAPPY50", desc:"50% off all cocktails and selected wines at Sky Bar daily.",    color:EMERALD_LT },
+  { icon:"🛍️", title:"Shop & Win Lottery",         cat:"Shopping",   expires:"Jul 31",  code:"AUTO",    desc:"Spend Ksh 5 000+ in one visit. Win phones, travel, and more.",  color:"#A78BFA"  },
+  { icon:"💆", title:"Spa Tuesday Special",        cat:"Wellness",   expires:"Ongoing", code:"SPA30",   desc:"30% off all spa services booked and taken on Tuesdays.",        color:"#F59E0B"  },
+];
+
+function OffersPage() {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  const [copied, setCopied] = useState(null);
+
+  const copy = (code) => {
+    navigator.clipboard.writeText(code).catch(()=>{});
+    setCopied(code);
+    setTimeout(() => setCopied(null), 2200);
+  };
+
+  return (
+    <div style={{ paddingTop:72, background:T.bg, color:T.text, minHeight:"100vh" }}>
+      <div style={{ padding:"72px clamp(20px,5%,80px)" }}>
+        <Reveal>
+          <Eyebrow>Current Deals</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:"clamp(2.2rem,5.5vw,4rem)", marginBottom:16 }}>
+            Exclusive <span style={{ color:GOLD }}>Offers</span>
+          </h1>
+          <p style={{ color:T.textMuted, fontSize:15, lineHeight:1.85, maxWidth:560, marginBottom:60 }}>
+            Show or share the code at any Matunda outlet. No app required.
+          </p>
+        </Reveal>
+
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(320px,1fr))", gap:22 }}>
+          {OFFERS_DATA.map((o,i) => (
+            <Reveal key={o.code} delay={i*0.07}>
+              <Card style={{ padding:32, borderTop:`3px solid ${o.color}` }}>
+                <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:18 }}>
+                  <span style={{ fontSize:40 }}>{o.icon}</span>
+                  <div style={{ textAlign:"right" }}>
+                    <Badge color={o.color}>{o.cat}</Badge>
+                    <div style={{ color:T.textMuted, fontSize:11, marginTop:5 }}>Expires: {o.expires}</div>
+                  </div>
+                </div>
+                <h3 style={{ fontWeight:800, fontSize:19, marginBottom:8, color:o.color }}>{o.title}</h3>
+                <p  style={{ color:T.textMuted, fontSize:13.5, lineHeight:1.75, marginBottom:24 }}>{o.desc}</p>
+
+                <div style={{ display:"flex", gap:10 }}>
+                  <div style={{
+                    flex:1, padding:"11px 16px", borderRadius:10,
+                    border:`1px dashed ${o.color}55`,
+                    background:dark?"rgba(255,255,255,.03)":"rgba(0,0,0,.03)",
+                    fontFamily:"monospace", fontWeight:700, fontSize:15,
+                    color:o.color, letterSpacing:"0.08em",
+                  }}>{o.code}</div>
+                  <button onClick={() => copy(o.code)} style={{
+                    padding:"11px 18px", borderRadius:10, border:"none",
+                    background:o.color, color:"#000",
+                    fontWeight:700, fontFamily:"inherit", fontSize:13, cursor:"pointer",
+                    transition:"opacity .2s", opacity: copied===o.code ? 0.7 : 1,
+                  }}>{copied===o.code ? "✓ Copied" : "Copy"}</button>
+                </div>
+              </Card>
+            </Reveal>
+          ))}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// CONTACT PAGE
+// ─────────────────────────────────────────────────────────────
+function ContactPage() {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  const [sent, setSent] = useState(false);
+  const [form, setForm] = useState({ name:"", email:"", subject:"", message:"" });
+
+  const send = () => {
+    if (form.name && form.email && form.message) setSent(true);
+  };
+
+  return (
+    <div style={{ paddingTop:72, background:T.bg, color:T.text, minHeight:"100vh" }}>
+      <div style={{ padding:"72px clamp(20px,5%,80px)", maxWidth:1000, margin:"0 auto" }}>
+        <Reveal>
+          <Eyebrow>Get in Touch</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:"clamp(2.2rem,5.5vw,4rem)", marginBottom:56 }}>
+            We're here to <span style={{ color:GOLD }}>help</span>
+          </h1>
+        </Reveal>
+
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(300px,1fr))", gap:32 }}>
+          {/* Info */}
+          <div style={{ display:"flex", flexDirection:"column", gap:16 }}>
+            {[
+              { icon:"📍", label:"Address",  val:"Westlands, Nairobi, Kenya"  },
+              { icon:"📞", label:"Phone",    val:"+254 700 123 456"            },
+              { icon:"✉️", label:"Email",    val:"hello@matundamall.co.ke"    },
+              { icon:"🕐", label:"Hours",    val:"Mon – Sun · 8:00 AM – 10:00 PM" },
+            ].map((c,i) => (
+              <Reveal key={c.label} delay={i*0.08}>
+                <Card style={{ padding:24, display:"flex", gap:16, alignItems:"center" }}>
+                  <div style={{ fontSize:30 }}>{c.icon}</div>
+                  <div>
+                    <div style={{ color:T.textMuted, fontSize:11, fontWeight:700, letterSpacing:"0.1em" }}>{c.label}</div>
+                    <div style={{ fontWeight:700, fontSize:14, marginTop:3 }}>{c.val}</div>
+                  </div>
+                </Card>
+              </Reveal>
+            ))}
+
+            {/* Social row */}
+            <Reveal delay={0.35}>
+              <Card style={{ padding:24 }}>
+                <div style={{ color:T.textMuted, fontSize:11, fontWeight:700, letterSpacing:"0.1em", marginBottom:14 }}>FOLLOW US</div>
+                <div style={{ display:"flex", gap:12 }}>
+                  {["📘 Facebook","📸 Instagram","🐦 Twitter","▶️ YouTube"].map(s => (
+                    <span key={s} style={{ fontSize:22 }}>{s.split(" ")[0]}</span>
+                  ))}
+                </div>
+              </Card>
+            </Reveal>
+          </div>
+
+          {/* Form */}
+          <Reveal delay={0.2}>
+            <Card style={{ padding:40 }} hover={false}>
+              {sent ? (
+                <div style={{ textAlign:"center", padding:"40px 0" }}>
+                  <div style={{ fontSize:64, marginBottom:20 }}>✅</div>
+                  <h3 style={{ fontWeight:800, fontSize:22, marginBottom:8 }}>Message sent!</h3>
+                  <p style={{ color:T.textMuted }}>We'll reply within 24 hours.</p>
+                </div>
+              ) : (
+                <>
+                  <h3 style={{ fontWeight:800, fontSize:20, marginBottom:24 }}>Send a message</h3>
+                  {[
+                    { key:"name",    label:"Full Name",     type:"text",  ph:"Your full name"       },
+                    { key:"email",   label:"Email Address", type:"email", ph:"your@email.com"       },
+                    { key:"subject", label:"Subject",       type:"text",  ph:"How can we help?"     },
+                  ].map(f => (
+                    <div key={f.key} style={{ marginBottom:16 }}>
+                      <label style={{ display:"block", fontSize:12, color:T.textMuted, fontWeight:700, marginBottom:6 }}>{f.label}</label>
+                      <input type={f.type} placeholder={f.ph} value={form[f.key]}
+                        onChange={e => setForm(v => ({...v,[f.key]:e.target.value}))}
+                        style={{
+                          width:"100%", padding:"13px 16px", borderRadius:10,
+                          border:`1px solid ${T.border}`,
+                          background:dark?"rgba(255,255,255,.05)":"rgba(0,0,0,.04)",
+                          color:T.text, fontSize:14, outline:"none", fontFamily:"inherit",
+                        }} />
+                    </div>
+                  ))}
+                  <div style={{ marginBottom:22 }}>
+                    <label style={{ display:"block", fontSize:12, color:T.textMuted, fontWeight:700, marginBottom:6 }}>Message</label>
+                    <textarea rows={5} placeholder="Your message..."
+                      value={form.message}
+                      onChange={e => setForm(v => ({...v,message:e.target.value}))}
+                      style={{
+                        width:"100%", padding:"13px 16px", borderRadius:10,
+                        border:`1px solid ${T.border}`,
+                        background:dark?"rgba(255,255,255,.05)":"rgba(0,0,0,.04)",
+                        color:T.text, fontSize:14, outline:"none", fontFamily:"inherit", resize:"vertical",
+                      }} />
+                  </div>
+                  <Btn onClick={send} style={{ width:"100%", textAlign:"center" }}>Send Message</Btn>
+                </>
+              )}
+            </Card>
+          </Reveal>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// FAQ PAGE
+// ─────────────────────────────────────────────────────────────
+const FAQS = [
+  { q:"What are the mall's opening hours?",                  a:"Matunda Luxury Mall is open daily from 8:00 AM to 10:00 PM, including public holidays." },
+  { q:"Is parking available, and how much does it cost?",    a:"We have 2 000+ parking spaces across two levels. The first 2 hours are complimentary; thereafter Ksh 50 per hour." },
+  { q:"How do I make a restaurant reservation?",            a:"You can call any restaurant directly, use our website booking form, or ask at the Customer Services desk on the Ground Floor." },
+  { q:"Are children's activities available daily?",         a:"Yes — the Kids Adventure Zone operates 7 days a week, 9:00 AM – 8:00 PM. Supervised sessions run on weekends." },
+  { q:"Is the swimming pool open to all visitors?",         a:"The pool is open to all visitors for a day-pass fee of Ksh 800. Bundle deals with spa access are also available." },
+  { q:"How do I find out about upcoming events?",           a:"Sign up for our newsletter, follow us on social media, or check the Events page on this website for the latest calendar." },
+  { q:"Does the mall offer a loyalty programme?",           a:"A loyalty programme is launching in Q4 2026. Subscribe to our newsletter to be notified first." },
+  { q:"Is the mall wheelchair accessible?",                 a:"Yes — all floors are accessible via lifts, and we have dedicated parking, ramps, and staff assistants." },
+  { q:"Can I host a private event at Matunda?",             a:"Our Rooftop Events Arena holds up to 800 guests. Contact our events team at events@matundamall.co.ke." },
+  { q:"Where is Matunda Mall located?",                     a:"We are in Westlands, Nairobi, Kenya. Full directions and a map are available on our Contact page." },
+];
+
+function FAQPage() {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  const [open, setOpen] = useState(null);
+
+  return (
+    <div style={{ paddingTop:72, background:T.bg, color:T.text, minHeight:"100vh" }}>
+      <div style={{ padding:"72px clamp(20px,5%,80px)", maxWidth:780, margin:"0 auto" }}>
+        <Reveal>
+          <Eyebrow>FAQ</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:"clamp(2.2rem,5.5vw,4rem)", marginBottom:56 }}>
+            Common <span style={{ color:GOLD }}>questions</span>
+          </h1>
+        </Reveal>
+
+        <div style={{ display:"flex", flexDirection:"column", gap:12 }}>
+          {FAQS.map((f,i) => (
+            <Reveal key={i} delay={i*0.04}>
+              <Card hover={false} style={{ overflow:"hidden" }}>
+                <button onClick={() => setOpen(open===i ? null : i)} style={{
+                  width:"100%", padding:"22px 28px", background:"none", border:"none",
+                  cursor:"pointer", fontFamily:"inherit", textAlign:"left",
+                  display:"flex", justifyContent:"space-between", alignItems:"center", gap:16,
+                }}>
+                  <span style={{ color:T.text, fontWeight:700, fontSize:16 }}>{f.q}</span>
+                  <span style={{
+                    color:GOLD, fontSize:22, fontWeight:300, flexShrink:0,
+                    transform: open===i ? "rotate(45deg)" : "rotate(0)",
+                    transition:"transform .25s",
+                    display:"block", lineHeight:1,
+                  }}>+</span>
+                </button>
+                {open===i && (
+                  <div style={{ padding:"0 28px 24px" }}>
+                    <div style={{ height:1, background:T.border, marginBottom:20 }} />
+                    <p style={{ color:T.textMuted, lineHeight:1.85, fontSize:15 }}>{f.a}</p>
+                  </div>
+                )}
+              </Card>
+            </Reveal>
+          ))}
+        </div>
+
+        <Reveal delay={0.3}>
+          <div style={{
+            marginTop:56, textAlign:"center",
+            padding:40, borderRadius:20, border:`1px dashed ${GOLD}44`,
+            background:dark?"rgba(201,168,76,.05)":"rgba(201,168,76,.08)",
+          }}>
+            <div style={{ fontSize:40, marginBottom:12 }}>💬</div>
+            <h3 style={{ fontWeight:800, fontSize:20, marginBottom:8 }}>Still have a question?</h3>
+            <p style={{ color:T.textMuted, marginBottom:24 }}>Our team replies within a few hours.</p>
+            <Btn>Contact Us</Btn>
+          </div>
+        </Reveal>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// ADMIN PLACEHOLDER (teaser for Phase 4)
+// ─────────────────────────────────────────────────────────────
+function AdminPlaceholder({ setPage }) {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  return (
+    <div style={{ minHeight:"100vh", background:T.bg, display:"flex", alignItems:"center", justifyContent:"center", padding:20 }}>
+      <div style={{ textAlign:"center", maxWidth:500 }}>
+        <div style={{
+          width:72, height:72, borderRadius:18, margin:"0 auto 24px",
+          background:`linear-gradient(135deg,${GOLD},${GOLD_DARK})`,
+          display:"flex", alignItems:"center", justifyContent:"center",
+          fontSize:32, fontWeight:900, color:"#000",
+        }}>M</div>
+        <h2 style={{ color:T.text, fontWeight:900, fontSize:28, marginBottom:12 }}>Admin Portal</h2>
+        <p style={{ color:T.textMuted, lineHeight:1.8, marginBottom:32 }}>
+          The full Admin Dashboard — with orders, events management, menu editor, gallery manager, users, roles, and analytics — is built in <strong style={{ color:GOLD }}>Phase 4</strong>.
+        </p>
+        <div style={{ display:"flex", gap:12, justifyContent:"center", flexWrap:"wrap" }}>
+          <Btn onClick={() => setPage("home")}>← Back to Website</Btn>
+          <Btn variant="outline">Phase 4 coming soon</Btn>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// FOOTER
+// ─────────────────────────────────────────────────────────────
+const FOOTER_LINKS = [
+  {
+    heading:"Visit",
+    links:[
+      { label:"Home",     page:"home"        },
+      { label:"About",    page:"about"       },
+      { label:"Explore",  page:"explore"     },
+      { label:"Gallery",  page:"gallery"     },
+    ],
+  },
+  {
+    heading:"Experience",
+    links:[
+      { label:"Restaurants", page:"restaurants" },
+      { label:"Events",      page:"events"      },
+      { label:"Offers",      page:"offers"      },
+      { label:"Swimming Pool",page:"explore"    },
+    ],
+  },
+  {
+    heading:"Information",
+    links:[
+      { label:"Contact Us",  page:"contact" },
+      { label:"FAQ",         page:"faq"     },
+      { label:"Opening Hours",page:"explore"},
+      { label:"Parking",     page:"explore" },
+    ],
+  },
+];
+
+function Footer({ setPage }) {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  return (
+    <footer style={{
+      background:T.surfaceAlt, borderTop:`1px solid ${T.border}`,
+      padding:"72px clamp(20px,5%,80px) 40px",
+    }}>
+      <div style={{ display:"grid", gridTemplateColumns:"2fr repeat(3,1fr)", gap:40, marginBottom:56 }}
+        className="matunda-footer-grid">
+
+        {/* Brand */}
+        <div>
+          <div style={{ display:"flex", alignItems:"center", gap:10, marginBottom:18 }}>
+            <div style={{
+              width:42, height:42, borderRadius:11,
+              background:`linear-gradient(135deg,${GOLD},${GOLD_DARK})`,
+              display:"flex", alignItems:"center", justifyContent:"center",
+              fontWeight:900, fontSize:20, color:"#000",
+            }}>M</div>
+            <div>
+              <div style={{ color:T.text, fontWeight:800, fontSize:16 }}>MATUNDA</div>
+              <div style={{ color:GOLD,   fontWeight:600, fontSize:9, letterSpacing:"0.22em" }}>LUXURY MALL</div>
+            </div>
+          </div>
+          <p style={{ color:T.textMuted, fontSize:13.5, lineHeight:1.85, maxWidth:260 }}>
+            Nairobi's premier luxury mall. Where every visit becomes a memory worth keeping.
+          </p>
+          <div style={{ display:"flex", gap:14, marginTop:20 }}>
+            {["📘","📸","🐦","▶️"].map(s => (
+              <span key={s} style={{ fontSize:20, cursor:"pointer", opacity:.7 }}>{s}</span>
+            ))}
+          </div>
+        </div>
+
+        {/* Link columns */}
+        {FOOTER_LINKS.map(col => (
+          <div key={col.heading}>
+            <h4 style={{ color:GOLD, fontWeight:700, fontSize:12, letterSpacing:"0.15em", textTransform:"uppercase", marginBottom:18 }}>
+              {col.heading}
+            </h4>
+            <div style={{ display:"flex", flexDirection:"column", gap:11 }}>
+              {col.links.map(l => (
+                <button key={l.label} onClick={() => setPage(l.page)} style={{
+                  background:"none", border:"none", cursor:"pointer", padding:0,
+                  color:T.textMuted, fontSize:14, textAlign:"left", fontFamily:"inherit",
+                  transition:"color .2s",
+                }}
+                  onMouseEnter={e => e.currentTarget.style.color=T.text}
+                  onMouseLeave={e => e.currentTarget.style.color=T.textMuted}
+                >{l.label}</button>
+              ))}
+            </div>
+          </div>
+        ))}
+      </div>
+
+      {/* Bottom bar */}
+      <div style={{
+        borderTop:`1px solid ${T.border}`, paddingTop:24,
+        display:"flex", justifyContent:"space-between", alignItems:"center",
+        flexWrap:"wrap", gap:12,
+      }}>
+        <div style={{ color:T.textMuted, fontSize:13 }}>
+          © 2026 Matunda Luxury Mall. All rights reserved.
+        </div>
+        <div style={{ color:T.textMuted, fontSize:12 }}>
+          Westlands, Nairobi, Kenya &nbsp;·&nbsp; +254 700 123 456 &nbsp;·&nbsp; hello@matundamall.co.ke
+        </div>
+      </div>
+
+      <style>{`
+        @media(max-width:700px){
+          .matunda-footer-grid { grid-template-columns:1fr 1fr !important; }
+        }
+        @media(max-width:440px){
+          .matunda-footer-grid { grid-template-columns:1fr !important; }
+        }
+      `}</style>
+    </footer>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// WHATSAPP FAB
+// ─────────────────────────────────────────────────────────────
+function WhatsAppFAB() {
+  const [hov, setHov] = useState(false);
+  return (
+    <a
+      href="https://wa.me/254700123456"
+      target="_blank" rel="noreferrer"
+      title="Chat with us on WhatsApp"
+      onMouseEnter={() => setHov(true)}
+      onMouseLeave={() => setHov(false)}
+      style={{
+        position:"fixed", bottom:32, right:32, zIndex:800,
+        width:56, height:56, borderRadius:"50%",
+        background:"#25D366",
+        display:"flex", alignItems:"center", justifyContent:"center",
+        fontSize:26, textDecoration:"none",
+        boxShadow: hov ? "0 8px 28px rgba(37,211,102,.55)" : "0 4px 18px rgba(37,211,102,.38)",
+        transform: hov ? "scale(1.1)" : "scale(1)",
+        animation:"waPulse 2.8s ease-out infinite",
+        transition:"transform .25s, box-shadow .25s",
+      }}
+    >💬</a>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// PHASE INDICATOR (dev helper strip)
+// ─────────────────────────────────────────────────────────────
+function PhaseStrip({ setPage }) {
+  const { dark } = useTheme();
+  const T = dark ? DARK : LIGHT;
+  return (
+    <div style={{
+      position:"fixed", bottom:32, left:32, zIndex:800,
+      background:dark?"rgba(17,17,17,.92)":"rgba(240,236,228,.96)",
+      border:`1px solid ${T.border}`, borderRadius:14,
+      padding:"10px 18px", backdropFilter:"blur(14px)",
+    }}>
+      <div style={{ color:T.textMuted, fontSize:10, fontWeight:700, letterSpacing:"0.15em", marginBottom:6 }}>PHASE ROADMAP</div>
+      <div style={{ display:"flex", gap:8 }}>
+        {[
+          { n:"1", label:"Public Site",  done:true,  pg:null        },
+          { n:"2", label:"Restaurant",   done:false, pg:"restaurants"},
+          { n:"3", label:"Events+Gallery",done:false,pg:"events"    },
+          { n:"4", label:"Admin",        done:false, pg:"admin"     },
+        ].map(p => (
+          <div key={p.n}
+            onClick={() => p.pg && setPage(p.pg)}
+            style={{
+              padding:"4px 10px", borderRadius:8, cursor:p.pg?"pointer":"default",
+              background: p.done ? `${GOLD}22` : "transparent",
+              border:`1px solid ${p.done ? GOLD : T.border}`,
+              color: p.done ? GOLD : T.textMuted,
+              fontSize:11, fontWeight:700,
+            }}>
+            {p.done ? "✓" : p.n} {p.label}
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// ROOT APP
+// ─────────────────────────────────────────────────────────────
+const PAGE_MAP = {
+  home:        HomePage,
+  about:       AboutPage,
+  explore:     ExplorePage,
+  restaurants: RestaurantsPage,
+  events:      EventsPage,
+  gallery:     GalleryPage,
+  offers:      OffersPage,
+  contact:     ContactPage,
+  faq:         FAQPage,
+  admin:       AdminPlaceholder,
+};
+
+export default function App() {
+  const [dark, setDark] = useState(true);
+  const [page, setPage] = useState("home");
+
+  const scrollToTop = useCallback(() => window.scrollTo({ top:0, behavior:"smooth" }), []);
+
+  const navigate = useCallback((p) => {
+    setPage(p);
+    scrollToTop();
+  }, [scrollToTop]);
+
+  const PageComponent = PAGE_MAP[page] || HomePage;
+  const isAdmin = page === "admin";
+
+  return (
+    <ThemeCtx.Provider value={{ dark, toggle: () => setDark(d => !d) }}>
+      <div style={{
+        fontFamily:'"SF Pro Display","Inter",-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif',
+        background: (dark ? DARK : LIGHT).bg,
+        minHeight:"100vh",
+      }}>
+        {!isAdmin && <Navigation page={page} setPage={navigate} />}
+
+        <main>
+          <PageComponent setPage={navigate} />
+        </main>
+
+        {!isAdmin && (
+          <>
+            <Footer setPage={navigate} />
+            <WhatsAppFAB />
+            <PhaseStrip setPage={navigate} />
+          </>
+        )}
+      </div>
+    </ThemeCtx.Provider>
+  );
+}
