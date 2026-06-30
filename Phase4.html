@@ -1,0 +1,1498 @@
+/**
+ * ╔══════════════════════════════════════════════════════════════════╗
+ * ║   MATUNDA LUXURY MALL — PHASE 4                                  ║
+ * ║   Admin Dashboard — Complete Control Panel                       ║
+ * ║                                                                  ║
+ * ║   Modules:                                                       ║
+ * ║   · Secure Login        — role-based auth demo                   ║
+ * ║   · Overview            — KPIs, charts, recent activity          ║
+ * ║   · Orders              — live order management (Phase 2 tie-in) ║
+ * ║   · Menu Editor         — CRUD for restaurant menu items         ║
+ * ║   · Events Manager      — CRUD for events (Phase 3 tie-in)       ║
+ * ║   · Gallery Manager     — upload/organize media                  ║
+ * ║   · Offers Manager      — CRUD for promo codes                   ║
+ * ║   · Users & Roles       — staff accounts, permissions            ║
+ * ║   · Messages            — contact form submissions                ║
+ * ║   · Site Settings       — banner, hours, contact info             ║
+ * ╚══════════════════════════════════════════════════════════════════╝
+ */
+
+import { useState, useEffect, useCallback } from "react";
+
+// ─────────────────────────────────────────────────────────────
+// TOKENS
+// ─────────────────────────────────────────────────────────────
+const GOLD       = "#C9A84C";
+const GOLD_LT    = "#E8C97A";
+const GOLD_DK    = "#9A7730";
+const EMERALD    = "#059669";
+const EMERALD_LT = "#10B981";
+const RED        = "#EF4444";
+const AMBER      = "#F59E0B";
+const PURPLE     = "#8B5CF6";
+const BLUE       = "#38BDF8";
+const PINK       = "#F472B6";
+
+const DARK = {
+  bg:         "#0A0A0A",
+  surface:    "#111111",
+  surfaceAlt: "#161616",
+  sidebar:    "#0E0E0E",
+  card:       "rgba(255,255,255,0.038)",
+  text:       "#F7F5EF",
+  muted:      "#7A7A7A",
+  border:     "rgba(201,168,76,0.16)",
+};
+
+const GLOBAL_CSS = `
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  input, textarea, select, button { font-family: inherit; }
+  @keyframes fadeUp   { from { opacity:0; transform:translateY(20px); } to { opacity:1; transform:translateY(0); } }
+  @keyframes fadeIn   { from { opacity:0; } to { opacity:1; } }
+  @keyframes scaleIn  { from { opacity:0; transform:scale(.94); } to { opacity:1; transform:scale(1); } }
+  @keyframes slideR   { from { opacity:0; transform:translateX(-16px); } to { opacity:1; transform:translateX(0); } }
+  @keyframes pulse2   { 0%,100%{opacity:1;} 50%{opacity:.4;} }
+  @keyframes spin     { to { transform:rotate(360deg); } }
+  @keyframes toastIn  { from{opacity:0;transform:translateY(20px) translateX(-50%);} to{opacity:1;transform:translateY(0) translateX(-50%);} }
+  @keyframes shake    { 0%,100%{transform:translateX(0);} 25%{transform:translateX(-6px);} 75%{transform:translateX(6px);} }
+  ::-webkit-scrollbar       { width:6px; height:6px; }
+  ::-webkit-scrollbar-track { background:transparent; }
+  ::-webkit-scrollbar-thumb { background:${GOLD}44; border-radius:3px; }
+  .p4-fade-up  { animation: fadeUp .45s cubic-bezier(.22,1,.36,1) both; }
+  .p4-scale-in { animation: scaleIn .3s cubic-bezier(.22,1,.36,1) both; }
+  .p4-slide-r  { animation: slideR .35s cubic-bezier(.22,1,.36,1) both; }
+  table { border-collapse: collapse; width: 100%; }
+`;
+
+// ─────────────────────────────────────────────────────────────
+// SEED DATA
+// ─────────────────────────────────────────────────────────────
+const SEED_ORDERS = [
+  { id:"ORD-0041", table:3,  restaurant:"Swahili Spice", items:"Tamarind Prawns ×1, Chicken Biryani ×2", status:"new",       total:4600, time:Date.now()-60000   },
+  { id:"ORD-0042", table:7,  restaurant:"Nairobi Grill",  items:"Wagyu Burger ×2, Chips ×2",              status:"preparing", total:5400, time:Date.now()-480000  },
+  { id:"ORD-0043", table:12, restaurant:"Sakura",         items:"Dragon Roll ×1, Ramen ×1, Nigiri ×2",    status:"ready",     total:5160, time:Date.now()-900000  },
+  { id:"ORD-0044", table:2,  restaurant:"Café Matunda",   items:"Breakfast ×2, Latte ×2",                 status:"delivered",total:3240, time:Date.now()-1800000 },
+  { id:"ORD-0045", table:9,  restaurant:"The Ivory",      items:"Lobster Bisque ×1, Duck Breast ×1",      status:"new",       total:6400, time:Date.now()-30000   },
+  { id:"ORD-0046", table:5,  restaurant:"Bella Italia",   items:"Margherita ×1, Tagliatelle ×1, Tiramisu ×2", status:"preparing",total:5700, time:Date.now()-600000},
+];
+
+const SEED_MENU = [
+  { id:"m1", restaurant:"The Ivory",     name:"Wagyu Tenderloin",       cat:"Grills",  price:5800, status:"active", emoji:"🥩" },
+  { id:"m2", restaurant:"Swahili Spice", name:"Tamarind King Prawns",   cat:"Seafood", price:2200, status:"active", emoji:"🦐" },
+  { id:"m3", restaurant:"Nairobi Grill", name:"Wagyu Smash Burger",     cat:"Burgers", price:2200, status:"active", emoji:"🍔" },
+  { id:"m4", restaurant:"Sakura",        name:"Dragon Roll",            cat:"Maki",    price:2200, status:"active", emoji:"🐉" },
+  { id:"m5", restaurant:"Café Matunda",  name:"Cardamom Latte",         cat:"Drinks",  price:420,  status:"active", emoji:"🫖" },
+  { id:"m6", restaurant:"Bella Italia",  name:"Tagliatelle al Tartufo", cat:"Pasta",   price:2400, status:"draft",  emoji:"🍝" },
+  { id:"m7", restaurant:"The Ivory",     name:"Lobster Bisque",         cat:"Starters",price:2800, status:"active", emoji:"🦞" },
+  { id:"m8", restaurant:"Nairobi Grill", name:"Tomahawk for Two",       cat:"Grills",  price:7200, status:"active", emoji:"🍖" },
+];
+
+const SEED_EVENTS = [
+  { id:"e1", title:"Jazz & Wine Evening",   cat:"Entertainment", date:"2026-07-12", price:3500, capacity:80,  booked:35,  status:"published" },
+  { id:"e2", title:"Kids Summer Camp",      cat:"Kids",          date:"2026-07-15", price:12000,capacity:30,  booked:22,  status:"published" },
+  { id:"e3", title:"Gourmet Food Festival", cat:"Food",          date:"2026-07-22", price:1200, capacity:500, booked:312, status:"published" },
+  { id:"e4", title:"Fashion Week Showcase", cat:"Fashion",       date:"2026-08-03", price:2000, capacity:200, booked:140, status:"published" },
+  { id:"e5", title:"Wellness & Yoga Retreat",cat:"Wellness",     date:"2026-08-10", price:8000, capacity:40,  booked:18,  status:"draft"     },
+  { id:"e6", title:"Diwali Night Market",   cat:"Culture",       date:"2026-10-20", price:0,     capacity:400, booked:0,   status:"draft"     },
+];
+
+const SEED_GALLERY = [
+  { id:"g1", label:"Aqua Pool at Sunset",   cat:"Pool",     type:"image", status:"published", emoji:"🏊" },
+  { id:"g2", label:"The Ivory Tasting",     cat:"Dining",   type:"image", status:"published", emoji:"🍽️" },
+  { id:"g3", label:"Jazz Night Highlights", cat:"Events",   type:"video", status:"published", emoji:"🎷" },
+  { id:"g4", label:"Kids Zone Soft Play",   cat:"Kids",     type:"image", status:"published", emoji:"🎠" },
+  { id:"g5", label:"Fashion Week Runway",   cat:"Events",   type:"video", status:"pending",   emoji:"👗" },
+  { id:"g6", label:"New Spa Wing",          cat:"Wellness", type:"image", status:"pending",   emoji:"💆" },
+];
+
+const SEED_OFFERS = [
+  { id:"o1", title:"20% Off All Grills",     code:"GRILL20", cat:"Restaurant", expires:"2026-07-31", status:"active", redemptions:142 },
+  { id:"o2", title:"Kids Eat Free Sundays",  code:"KIDSUN",  cat:"Family",     expires:"2026-08-31", status:"active", redemptions:88  },
+  { id:"o3", title:"Pool + Spa Bundle",      code:"POOL25",  cat:"Leisure",    expires:"2026-07-20", status:"active", redemptions:51  },
+  { id:"o4", title:"Happy Hour 4-6PM",       code:"HAPPY50", cat:"Bar",        expires:"Ongoing",    status:"active", redemptions:340 },
+  { id:"o5", title:"New Year Mega Sale",     code:"NY2026",  cat:"Shopping",   expires:"2026-01-05", status:"expired",redemptions:520 },
+];
+
+const SEED_USERS = [
+  { id:"u1", name:"John Kariuki",   email:"j.kariuki@matundamall.co.ke",  role:"Super Admin",  status:"active",   lastActive:"2 min ago" },
+  { id:"u2", name:"Faith Odhiambo", email:"f.odhiambo@matundamall.co.ke", role:"Manager",       status:"active",   lastActive:"15 min ago"},
+  { id:"u3", name:"Brian Otieno",   email:"b.otieno@matundamall.co.ke",   role:"Waiter",        status:"active",   lastActive:"1 hr ago"  },
+  { id:"u4", name:"Grace Muthoni",  email:"g.muthoni@matundamall.co.ke",  role:"Kitchen Staff", status:"inactive", lastActive:"3 days ago"},
+  { id:"u5", name:"Peter Kamau",    email:"p.kamau@matundamall.co.ke",    role:"Editor",        status:"active",   lastActive:"40 min ago"},
+  { id:"u6", name:"Mary Wambui",    email:"m.wambui@matundamall.co.ke",   role:"Waiter",        status:"active",   lastActive:"5 min ago" },
+];
+
+const SEED_MESSAGES = [
+  { id:"msg1", name:"Alice Njeri",   email:"alice.n@gmail.com",  subject:"Private event inquiry", message:"Hi, I'd like to host a 50-guest birthday party at the rooftop arena in August. Could you send pricing?", time:Date.now()-3600000,  read:false },
+  { id:"msg2", name:"David Otieno",  email:"d.otieno@gmail.com", subject:"Lost item at food court", message:"I left my AirPods case at the food court table near Sakura yesterday around 2pm. Has anyone turned it in?", time:Date.now()-7200000, read:false },
+  { id:"msg3", name:"Sarah Kimani",  email:"sarah.k@outlook.com",subject:"Wheelchair accessibility", message:"Just wanted to say thank you — the accessibility at your mall is the best I've experienced in Nairobi!", time:Date.now()-86400000, read:true },
+  { id:"msg4", name:"James Mwangi",  email:"jmwangi@yahoo.com",  subject:"Vendor partnership", message:"I run a local honey business and would love to discuss a pop-up stall opportunity during your food festival.", time:Date.now()-172800000, read:true },
+];
+
+const ROLE_COLORS = {
+  "Super Admin":  GOLD,
+  "Manager":      EMERALD_LT,
+  "Waiter":       BLUE,
+  "Kitchen Staff":RED,
+  "Editor":       PURPLE,
+};
+const ROLE_PERMISSIONS = {
+  "Super Admin":  ["Full system access","Manage users & roles","Financial reports","All module access"],
+  "Manager":      ["View analytics","Manage events & offers","Approve gallery uploads","View all orders"],
+  "Waiter":       ["View table orders","Update order status","Access waiter dashboard"],
+  "Kitchen Staff":["View kitchen queue","Update preparation status"],
+  "Editor":       ["Edit menu items","Upload gallery media","Edit site content"],
+};
+
+const STATUS_COLORS = { new:RED, preparing:AMBER, ready:EMERALD_LT, delivered:DARK.muted, active:EMERALD_LT, draft:AMBER, published:EMERALD_LT, pending:AMBER, expired:DARK.muted, inactive:DARK.muted };
+
+// ─────────────────────────────────────────────────────────────
+// UTILS
+// ─────────────────────────────────────────────────────────────
+function timeAgo(ts) {
+  const m = Math.floor((Date.now()-ts)/60000);
+  if (m < 1) return "just now";
+  if (m < 60) return `${m}m ago`;
+  if (m < 1440) return `${Math.floor(m/60)}h ago`;
+  return `${Math.floor(m/1440)}d ago`;
+}
+function formatKsh(n) { return n === 0 ? "Free" : `Ksh ${n.toLocaleString()}`; }
+function uid(prefix) { return `${prefix}-${Math.floor(Math.random()*9000)+1000}`; }
+
+// ─────────────────────────────────────────────────────────────
+// ATOMIC UI
+// ─────────────────────────────────────────────────────────────
+function Card({ children, style={}, onClick, hover=false }) {
+  const [hov, setHov] = useState(false);
+  return (
+    <div onClick={onClick}
+      onMouseEnter={()=>hover&&setHov(true)} onMouseLeave={()=>hover&&setHov(false)}
+      style={{
+        background:DARK.card, border:`1px solid ${hov?GOLD+"44":DARK.border}`,
+        borderRadius:16, backdropFilter:"blur(16px)",
+        boxShadow:hov?`0 12px 40px rgba(0,0,0,.4)`:"0 2px 16px rgba(0,0,0,.25)",
+        transition:"all .25s ease", cursor:onClick?"pointer":"default",
+        ...style,
+      }}>{children}</div>
+  );
+}
+
+function Btn({ children, onClick, variant="primary", color=GOLD, style={}, small=false, disabled=false }) {
+  const [hov, setHov] = useState(false);
+  const isPrimary = variant === "primary";
+  return (
+    <button disabled={disabled} onClick={onClick}
+      onMouseEnter={()=>!disabled&&setHov(true)} onMouseLeave={()=>setHov(false)}
+      style={{
+        padding: small?"8px 18px":"12px 26px", borderRadius:50,
+        fontSize:small?12:13.5, fontWeight:700, fontFamily:"inherit",
+        cursor:disabled?"not-allowed":"pointer", letterSpacing:"0.03em",
+        border:isPrimary?"none":`1.5px solid ${hov?GOLD_LT:color}`,
+        background:isPrimary?`linear-gradient(135deg,${hov?GOLD_LT:color},${GOLD_DK})`:"transparent",
+        color:isPrimary?"#0A0A0A":(hov?GOLD_LT:color),
+        opacity:disabled?0.4:1, transition:"all .2s",
+        transform:hov&&!disabled?"translateY(-1px)":"none",
+        ...style,
+      }}>{children}</button>
+  );
+}
+
+function Badge({ children, color=GOLD, dot=false }) {
+  return (
+    <span style={{
+      display:"inline-flex", alignItems:"center", gap:5, padding:"4px 11px", borderRadius:20,
+      background:`${color}18`, border:`1px solid ${color}44`, color, fontSize:10, fontWeight:700,
+      letterSpacing:"0.1em", textTransform:"capitalize",
+    }}>
+      {dot && <span style={{ width:6, height:6, borderRadius:"50%", background:color }} />}
+      {children}
+    </span>
+  );
+}
+
+function Toggle({ checked, onChange }) {
+  return (
+    <button onClick={() => onChange(!checked)} style={{
+      width:42, height:24, borderRadius:50, border:"none", cursor:"pointer",
+      background: checked ? `linear-gradient(135deg,${GOLD},${GOLD_DK})` : "rgba(255,255,255,.12)",
+      position:"relative", transition:"background .2s", flexShrink:0,
+    }}>
+      <div style={{
+        width:18, height:18, borderRadius:"50%", background:"#fff",
+        position:"absolute", top:3, left: checked ? 21 : 3,
+        transition:"left .2s",
+      }} />
+    </button>
+  );
+}
+
+function Input({ label, ...props }) {
+  return (
+    <div style={{ marginBottom:16 }}>
+      {label && <label style={{ display:"block", fontSize:11, color:DARK.muted, fontWeight:700, marginBottom:6, letterSpacing:"0.08em", textTransform:"uppercase" }}>{label}</label>}
+      <input {...props} style={{
+        width:"100%", padding:"11px 14px", borderRadius:10,
+        border:`1px solid ${DARK.border}`, background:"rgba(255,255,255,.05)",
+        color:DARK.text, fontSize:14, outline:"none", fontFamily:"inherit",
+      }} />
+    </div>
+  );
+}
+
+function Select({ label, options, ...props }) {
+  return (
+    <div style={{ marginBottom:16 }}>
+      {label && <label style={{ display:"block", fontSize:11, color:DARK.muted, fontWeight:700, marginBottom:6, letterSpacing:"0.08em", textTransform:"uppercase" }}>{label}</label>}
+      <select {...props} style={{
+        width:"100%", padding:"11px 14px", borderRadius:10,
+        border:`1px solid ${DARK.border}`, background:"rgba(255,255,255,.05)",
+        color:DARK.text, fontSize:14, outline:"none", fontFamily:"inherit", cursor:"pointer",
+      }}>
+        {options.map(o => <option key={o} value={o} style={{ background:DARK.surface }}>{o}</option>)}
+      </select>
+    </div>
+  );
+}
+
+function Eyebrow({ children }) {
+  return (
+    <div style={{ display:"flex", alignItems:"center", gap:8, marginBottom:6 }}>
+      <span style={{ width:18, height:2, background:GOLD, borderRadius:2, display:"block" }} />
+      <span style={{ color:GOLD, fontSize:10, fontWeight:700, letterSpacing:"0.18em", textTransform:"uppercase" }}>{children}</span>
+    </div>
+  );
+}
+
+function Toast({ message, type="success", onClose }) {
+  useEffect(() => { const t = setTimeout(onClose, 2800); return () => clearTimeout(t); }, [onClose]);
+  const color = type === "success" ? EMERALD_LT : type === "error" ? RED : GOLD;
+  return (
+    <div style={{
+      position:"fixed", bottom:32, left:"50%", zIndex:3000,
+      background:DARK.surfaceAlt, border:`1px solid ${color}55`,
+      borderRadius:12, padding:"14px 24px", color:DARK.text, fontSize:14, fontWeight:600,
+      boxShadow:`0 12px 40px rgba(0,0,0,.5)`, animation:"toastIn .35s ease both",
+      display:"flex", alignItems:"center", gap:10,
+    }}>
+      <span style={{ color }}>{type==="success"?"✓":type==="error"?"✕":"ℹ"}</span>
+      {message}
+    </div>
+  );
+}
+
+function ConfirmModal({ title, message, onConfirm, onCancel, danger=true }) {
+  return (
+    <div style={{
+      position:"fixed", inset:0, zIndex:2000, background:"rgba(0,0,0,.8)",
+      backdropFilter:"blur(10px)", display:"flex", alignItems:"center", justifyContent:"center", padding:20,
+    }} onClick={onCancel}>
+      <Card style={{ padding:32, maxWidth:380, width:"100%" }} onClick={e=>e.stopPropagation()}>
+        <h3 style={{ fontWeight:800, fontSize:18, marginBottom:10 }}>{title}</h3>
+        <p style={{ color:DARK.muted, fontSize:13.5, lineHeight:1.7, marginBottom:24 }}>{message}</p>
+        <div style={{ display:"flex", gap:10 }}>
+          <Btn variant="outline" small style={{ flex:1, textAlign:"center" }} onClick={onCancel}>Cancel</Btn>
+          <Btn small color={danger?RED:EMERALD_LT} style={{ flex:1, textAlign:"center" }} onClick={onConfirm}>Confirm</Btn>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// LOGIN SCREEN
+// ─────────────────────────────────────────────────────────────
+const DEMO_ACCOUNTS = [
+  { email:"admin@matundamall.co.ke",   pass:"admin123",   role:"Super Admin", name:"John Kariuki" },
+  { email:"manager@matundamall.co.ke", pass:"manager123", role:"Manager",     name:"Faith Odhiambo" },
+  { email:"editor@matundamall.co.ke",  pass:"editor123",  role:"Editor",      name:"Peter Kamau" },
+];
+
+function LoginScreen({ onLogin }) {
+  const [email, setEmail]       = useState("");
+  const [password, setPassword] = useState("");
+  const [error, setError]       = useState("");
+  const [shake, setShake]       = useState(false);
+  const [loading, setLoading]   = useState(false);
+
+  const handleLogin = () => {
+    const account = DEMO_ACCOUNTS.find(a => a.email === email && a.pass === password);
+    if (account) {
+      setLoading(true);
+      setTimeout(() => onLogin(account), 600);
+    } else {
+      setError("Invalid email or password.");
+      setShake(true);
+      setTimeout(() => setShake(false), 500);
+    }
+  };
+
+  const quickFill = (account) => {
+    setEmail(account.email);
+    setPassword(account.pass);
+    setError("");
+  };
+
+  return (
+    <div style={{
+      minHeight:"100vh", background:`radial-gradient(ellipse 80% 60% at 50% 0%, rgba(201,168,76,.08), ${DARK.bg} 60%)`,
+      display:"flex", alignItems:"center", justifyContent:"center", padding:20,
+    }}>
+      <div style={{ width:"100%", maxWidth:420 }}>
+        <Card style={{
+          padding:48, textAlign:"center",
+          animation: shake ? "shake .4s ease" : "fadeUp .5s ease both",
+        }}>
+          <div style={{
+            width:64, height:64, borderRadius:16, margin:"0 auto 24px",
+            background:`linear-gradient(135deg,${GOLD},${GOLD_DK})`,
+            display:"flex", alignItems:"center", justifyContent:"center",
+            fontSize:28, fontWeight:900, color:"#000",
+            boxShadow:`0 8px 28px ${GOLD}44`,
+          }}>M</div>
+          <h2 style={{ fontSize:26, fontWeight:800, marginBottom:6 }}>Admin Portal</h2>
+          <p style={{ color:DARK.muted, marginBottom:36 }}>Matunda Luxury Mall · Phase 4</p>
+
+          {error && (
+            <div style={{
+              background:`${RED}18`, border:`1px solid ${RED}44`, borderRadius:10,
+              padding:12, marginBottom:20, color:RED, fontSize:13,
+            }}>{error}</div>
+          )}
+
+          <div style={{ textAlign:"left" }}>
+            <Input label="Email" type="email" value={email} onChange={e=>{setEmail(e.target.value);setError("");}}
+              placeholder="admin@matundamall.co.ke" onKeyDown={e=>e.key==="Enter"&&handleLogin()} />
+            <Input label="Password" type="password" value={password} onChange={e=>{setPassword(e.target.value);setError("");}}
+              placeholder="••••••••" onKeyDown={e=>e.key==="Enter"&&handleLogin()} />
+          </div>
+
+          <Btn onClick={handleLogin} disabled={loading} style={{ width:"100%", textAlign:"center", marginTop:8 }}>
+            {loading ? "Signing in…" : "Sign In"}
+          </Btn>
+
+          {/* Demo accounts */}
+          <div style={{ marginTop:32, paddingTop:24, borderTop:`1px solid ${DARK.border}` }}>
+            <div style={{ color:DARK.muted, fontSize:11, fontWeight:700, letterSpacing:"0.1em", marginBottom:14 }}>
+              DEMO ACCOUNTS — CLICK TO FILL
+            </div>
+            <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+              {DEMO_ACCOUNTS.map(a => (
+                <button key={a.email} onClick={() => quickFill(a)} style={{
+                  display:"flex", justifyContent:"space-between", alignItems:"center",
+                  padding:"10px 14px", borderRadius:10, border:`1px solid ${DARK.border}`,
+                  background:"rgba(255,255,255,.03)", cursor:"pointer", fontFamily:"inherit",
+                  textAlign:"left", transition:"all .2s",
+                }}
+                  onMouseEnter={e=>e.currentTarget.style.borderColor=GOLD+"44"}
+                  onMouseLeave={e=>e.currentTarget.style.borderColor=DARK.border}
+                >
+                  <div>
+                    <div style={{ color:DARK.text, fontSize:12.5, fontWeight:600 }}>{a.name}</div>
+                    <div style={{ color:DARK.muted, fontSize:11 }}>{a.email}</div>
+                  </div>
+                  <Badge color={ROLE_COLORS[a.role]}>{a.role}</Badge>
+                </button>
+              ))}
+            </div>
+          </div>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// SIDEBAR
+// ─────────────────────────────────────────────────────────────
+const MENU_GROUPS = [
+  { group:"Overview", items:[
+    { id:"overview", label:"Dashboard", icon:"📊" },
+  ]},
+  { group:"Operations", items:[
+    { id:"orders",   label:"Orders",         icon:"🍽️" },
+    { id:"menu",     label:"Menu Editor",    icon:"📝" },
+    { id:"events",   label:"Events",         icon:"🎪" },
+    { id:"gallery",  label:"Gallery",        icon:"🖼️" },
+    { id:"offers",   label:"Offers",         icon:"🏷️" },
+  ]},
+  { group:"Admin", items:[
+    { id:"users",    label:"Users & Roles",  icon:"👥" },
+    { id:"messages", label:"Messages",       icon:"✉️" },
+    { id:"settings", label:"Settings",       icon:"⚙️" },
+  ]},
+];
+
+function Sidebar({ page, setPage, user, onLogout, messageCount, mobileOpen, setMobileOpen }) {
+  return (
+    <>
+      {mobileOpen && (
+        <div onClick={() => setMobileOpen(false)} style={{
+          position:"fixed", inset:0, background:"rgba(0,0,0,.6)", zIndex:150,
+        }} className="p4-mobile-overlay" />
+      )}
+      <div style={{
+        width:248, background:DARK.sidebar, borderRight:`1px solid ${DARK.border}`,
+        padding:"28px 0", display:"flex", flexDirection:"column",
+        position:"fixed", top:0, left:0, height:"100vh", zIndex:200,
+        transform: "translateX(0)",
+        transition:"transform .3s ease",
+      }} className="p4-sidebar">
+        {/* Logo */}
+        <div style={{ padding:"0 24px 24px", borderBottom:`1px solid ${DARK.border}` }}>
+          <div style={{ display:"flex", alignItems:"center", gap:10 }}>
+            <div style={{
+              width:34, height:34, borderRadius:9,
+              background:`linear-gradient(135deg,${GOLD},${GOLD_DK})`,
+              display:"flex", alignItems:"center", justifyContent:"center",
+              fontWeight:900, fontSize:16, color:"#000",
+            }}>M</div>
+            <div>
+              <div style={{ fontWeight:800, fontSize:13.5 }}>Admin Portal</div>
+              <div style={{ color:GOLD, fontSize:9, letterSpacing:"0.15em" }}>PHASE 4 OF 4</div>
+            </div>
+          </div>
+        </div>
+
+        {/* Nav groups */}
+        <div style={{ padding:"20px 12px", flex:1, overflowY:"auto" }}>
+          {MENU_GROUPS.map(g => (
+            <div key={g.group} style={{ marginBottom:20 }}>
+              <div style={{ color:DARK.muted, fontSize:10, fontWeight:700, letterSpacing:"0.12em", padding:"0 12px 8px" }}>
+                {g.group.toUpperCase()}
+              </div>
+              {g.items.map(item => (
+                <button key={item.id} onClick={() => { setPage(item.id); setMobileOpen(false); }} style={{
+                  width:"100%", padding:"10px 14px", marginBottom:3, borderRadius:10,
+                  background: page===item.id ? `${GOLD}16` : "none",
+                  border: page===item.id ? `1px solid ${GOLD}33` : "1px solid transparent",
+                  color: page===item.id ? GOLD : DARK.muted,
+                  textAlign:"left", cursor:"pointer", fontFamily:"inherit", fontSize:13.5,
+                  fontWeight: page===item.id ? 700 : 500,
+                  display:"flex", alignItems:"center", gap:10, transition:"all .2s",
+                }}>
+                  <span style={{ fontSize:15 }}>{item.icon}</span>
+                  {item.label}
+                  {item.id === "messages" && messageCount > 0 && (
+                    <span style={{
+                      marginLeft:"auto", background:RED, color:"#fff",
+                      borderRadius:50, fontSize:10, fontWeight:800,
+                      padding:"1px 7px", minWidth:18, textAlign:"center",
+                    }}>{messageCount}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+
+        {/* User card */}
+        <div style={{ padding:"16px 16px 0", borderTop:`1px solid ${DARK.border}` }}>
+          <div style={{ display:"flex", alignItems:"center", gap:10, padding:"10px 8px", marginBottom:10 }}>
+            <div style={{
+              width:36, height:36, borderRadius:"50%",
+              background:`linear-gradient(135deg,${GOLD},${GOLD_DK})`,
+              display:"flex", alignItems:"center", justifyContent:"center",
+              fontWeight:800, fontSize:14, color:"#000", flexShrink:0,
+            }}>{user.name[0]}</div>
+            <div style={{ minWidth:0 }}>
+              <div style={{ fontSize:12.5, fontWeight:700, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{user.name}</div>
+              <div style={{ color:ROLE_COLORS[user.role], fontSize:10.5, fontWeight:600 }}>{user.role}</div>
+            </div>
+          </div>
+          <button onClick={onLogout} style={{
+            width:"100%", padding:"10px", borderRadius:10,
+            background:"none", border:`1px solid ${DARK.border}`,
+            color:DARK.muted, cursor:"pointer", fontFamily:"inherit", fontSize:12.5,
+            marginBottom:16,
+          }}>← Sign Out</button>
+        </div>
+      </div>
+      <style>{`
+        @media(max-width:880px){
+          .p4-sidebar{ transform:translateX(${mobileOpen?"0":"-100%"}) !important; }
+          .p4-mobile-overlay{ display:block !important; }
+        }
+        @media(min-width:881px){ .p4-mobile-overlay{ display:none !important; } }
+      `}</style>
+    </>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// TOP HEADER (mobile menu trigger + breadcrumb)
+// ─────────────────────────────────────────────────────────────
+function TopHeader({ page, setMobileOpen }) {
+  const titles = {
+    overview:"Dashboard Overview", orders:"Order Management", menu:"Menu Editor",
+    events:"Events Manager", gallery:"Gallery Manager", offers:"Offers Manager",
+    users:"Users & Roles", messages:"Messages", settings:"Site Settings",
+  };
+  return (
+    <div style={{
+      display:"none", alignItems:"center", gap:14, padding:"16px 20px",
+      borderBottom:`1px solid ${DARK.border}`, background:DARK.surfaceAlt,
+    }} className="p4-top-header">
+      <button onClick={() => setMobileOpen(true)} style={{
+        background:"none", border:`1px solid ${DARK.border}`, borderRadius:8,
+        width:36, height:36, color:DARK.text, fontSize:16, cursor:"pointer",
+      }}>☰</button>
+      <div style={{ fontWeight:700, fontSize:15 }}>{titles[page]}</div>
+      <style>{`@media(max-width:880px){ .p4-top-header{ display:flex !important; } }`}</style>
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════
+// PAGE: OVERVIEW
+// ═════════════════════════════════════════════════════════════
+function OverviewPage({ orders, events, messages, users }) {
+  const todayRevenue = orders.reduce((s,o) => s + o.total, 0);
+  const activeOrders = orders.filter(o => o.status !== "delivered").length;
+  const unreadMsgs   = messages.filter(m => !m.read).length;
+  const activeUsers  = users.filter(u => u.status === "active").length;
+
+  const PEAK_HOURS = [18,32,28,22,35,88,95,72,45,55,68,85,100,92,78,48];
+  const maxPeak = Math.max(...PEAK_HOURS);
+
+  return (
+    <div style={{ padding:"32px clamp(16px,3%,40px) 60px" }}>
+      <div className="p4-fade-up" style={{ marginBottom:28 }}>
+        <Eyebrow>Welcome back</Eyebrow>
+        <h1 style={{ fontWeight:900, fontSize:26 }}>Good morning, here's what's happening 👋</h1>
+      </div>
+
+      {/* KPI row */}
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(190px,1fr))", gap:16, marginBottom:32 }}>
+        {[
+          { icon:"💰", label:"Today's Revenue", val:formatKsh(todayRevenue), change:"+12.4%", color:GOLD       },
+          { icon:"🍽️", label:"Active Orders",   val:activeOrders,            change:`${orders.length} total`, color:EMERALD_LT },
+          { icon:"🎪", label:"Live Events",     val:events.filter(e=>e.status==="published").length, change:`${events.length} total`, color:PURPLE },
+          { icon:"✉️", label:"Unread Messages", val:unreadMsgs,              change:"Needs reply",  color:RED   },
+          { icon:"👥", label:"Active Staff",    val:activeUsers,             change:`${users.length} total`, color:BLUE },
+          { icon:"⭐", label:"Avg Rating",      val:"4.76",                  change:"↑ 0.04",       color:AMBER },
+        ].map((k,i) => (
+          <div key={k.label} className="p4-fade-up" style={{ animationDelay:`${i*0.05}s` }}>
+            <Card style={{ padding:"20px 20px" }}>
+              <div style={{ fontSize:26, marginBottom:10 }}>{k.icon}</div>
+              <div style={{ color:DARK.muted, fontSize:10.5, fontWeight:700, letterSpacing:"0.06em", marginBottom:5 }}>{k.label.toUpperCase()}</div>
+              <div style={{ fontWeight:900, fontSize:21 }}>{k.val}</div>
+              <div style={{ color:k.color, fontSize:11.5, fontWeight:700, marginTop:3 }}>{k.change}</div>
+            </Card>
+          </div>
+        ))}
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"1.3fr 1fr", gap:20, marginBottom:28 }} className="p4-grid-2col">
+        {/* Activity feed */}
+        <Card style={{ padding:24 }}>
+          <h3 style={{ fontWeight:800, fontSize:15, marginBottom:18 }}>Recent Activity</h3>
+          <div style={{ display:"flex", flexDirection:"column", gap:14 }}>
+            {[
+              { icon:"🍽️", text:"New order placed at Table 9 — The Ivory",            time:"2 min ago",  color:RED },
+              { icon:"🎟️", text:"3 new bookings for Gourmet Food Festival",            time:"18 min ago", color:EMERALD_LT },
+              { icon:"✉️", text:"New message from Alice Njeri — Private event inquiry",time:"1 hr ago",   color:BLUE },
+              { icon:"🖼️", text:"Gallery upload pending approval — Fashion Week",       time:"2 hrs ago",  color:PURPLE },
+              { icon:"👤", text:"Mary Wambui logged in as Waiter",                     time:"5 hrs ago",  color:GOLD },
+            ].map((a,i) => (
+              <div key={i} style={{ display:"flex", gap:14, alignItems:"flex-start" }}>
+                <div style={{
+                  width:34, height:34, borderRadius:9, flexShrink:0,
+                  background:`${a.color}18`, display:"flex", alignItems:"center", justifyContent:"center", fontSize:15,
+                }}>{a.icon}</div>
+                <div style={{ flex:1 }}>
+                  <div style={{ fontSize:13, fontWeight:500 }}>{a.text}</div>
+                  <div style={{ color:DARK.muted, fontSize:11.5, marginTop:2 }}>{a.time}</div>
+                </div>
+              </div>
+            ))}
+          </div>
+        </Card>
+
+        {/* Peak hours mini chart */}
+        <Card style={{ padding:24 }}>
+          <h3 style={{ fontWeight:800, fontSize:15, marginBottom:18 }}>Today's Traffic</h3>
+          <div style={{ display:"flex", gap:3, alignItems:"flex-end", height:110, marginBottom:14 }}>
+            {PEAK_HOURS.map((v,i) => (
+              <div key={i} style={{
+                flex:1, borderRadius:"3px 3px 0 0",
+                height:`${(v/maxPeak)*100}px`,
+                background: v > 85 ? `linear-gradient(${GOLD},${GOLD_DK})` : `${GOLD}33`,
+                transition:"height .5s ease",
+              }} />
+            ))}
+          </div>
+          <div style={{ display:"flex", justifyContent:"space-between", color:DARK.muted, fontSize:10 }}>
+            <span>7am</span><span>1pm</span><span>7pm</span><span>10pm</span>
+          </div>
+        </Card>
+      </div>
+
+      {/* Quick stats row */}
+      <Card style={{ padding:24 }}>
+        <h3 style={{ fontWeight:800, fontSize:15, marginBottom:18 }}>System Health</h3>
+        <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fit,minmax(160px,1fr))", gap:16 }}>
+          {[
+            { label:"QR Ordering System", status:"Operational", color:EMERALD_LT },
+            { label:"Kitchen Dashboard",  status:"Operational", color:EMERALD_LT },
+            { label:"Payment Gateway",    status:"Operational", color:EMERALD_LT },
+            { label:"Booking Engine",     status:"Operational", color:EMERALD_LT },
+          ].map(s => (
+            <div key={s.label} style={{ display:"flex", alignItems:"center", gap:10 }}>
+              <div style={{ width:8, height:8, borderRadius:"50%", background:s.color, animation:"pulse2 2s infinite" }} />
+              <div>
+                <div style={{ fontSize:12.5, fontWeight:600 }}>{s.label}</div>
+                <div style={{ color:s.color, fontSize:11 }}>{s.status}</div>
+              </div>
+            </div>
+          ))}
+        </div>
+      </Card>
+
+      <style>{`@media(max-width:880px){ .p4-grid-2col{ grid-template-columns:1fr !important; } }`}</style>
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════
+// PAGE: ORDERS
+// ═════════════════════════════════════════════════════════════
+function OrdersPage({ orders, setOrders, showToast }) {
+  const [filter, setFilter] = useState("all");
+  const filtered = filter === "all" ? orders : orders.filter(o => o.status === filter);
+
+  const updateStatus = (id, status) => {
+    setOrders(prev => prev.map(o => o.id === id ? {...o, status} : o));
+    showToast(`Order ${id} marked as ${status}`);
+  };
+
+  return (
+    <div style={{ padding:"32px clamp(16px,3%,40px) 60px" }}>
+      <div className="p4-fade-up" style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:24, flexWrap:"wrap", gap:14 }}>
+        <div>
+          <Eyebrow>Phase 2 Integration</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:24 }}>Order Management</h1>
+        </div>
+        <div style={{ display:"flex", gap:8, flexWrap:"wrap" }}>
+          {["all","new","preparing","ready","delivered"].map(f => (
+            <button key={f} onClick={() => setFilter(f)} style={{
+              padding:"8px 16px", borderRadius:50, border:"none", cursor:"pointer",
+              fontFamily:"inherit", fontSize:12, fontWeight:700, textTransform:"capitalize",
+              background: filter===f ? `linear-gradient(135deg,${GOLD},${GOLD_DK})` : "rgba(255,255,255,.06)",
+              color: filter===f ? "#000" : DARK.muted,
+            }}>{f}</button>
+          ))}
+        </div>
+      </div>
+
+      <Card style={{ padding:0, overflow:"hidden" }}>
+        <div style={{ overflowX:"auto" }}>
+          <table>
+            <thead>
+              <tr>
+                {["Order ID","Table","Restaurant","Items","Total","Status","Time","Actions"].map(h => (
+                  <th key={h} style={{
+                    textAlign:"left", padding:"14px 16px", color:DARK.muted, fontSize:10.5,
+                    fontWeight:700, letterSpacing:"0.08em", borderBottom:`1px solid ${DARK.border}`, whiteSpace:"nowrap",
+                  }}>{h.toUpperCase()}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {filtered.map(o => (
+                <tr key={o.id} style={{ borderBottom:`1px solid ${DARK.border}` }}>
+                  <td style={{ padding:"14px 16px", color:GOLD, fontWeight:700, fontSize:13, fontFamily:"monospace" }}>{o.id}</td>
+                  <td style={{ padding:"14px 16px", fontWeight:700 }}>T{o.table}</td>
+                  <td style={{ padding:"14px 16px", color:DARK.muted, fontSize:13 }}>{o.restaurant}</td>
+                  <td style={{ padding:"14px 16px", color:DARK.muted, fontSize:12, maxWidth:240 }}>{o.items}</td>
+                  <td style={{ padding:"14px 16px", color:GOLD, fontWeight:800 }}>{formatKsh(o.total)}</td>
+                  <td style={{ padding:"14px 16px" }}><Badge color={STATUS_COLORS[o.status]} dot>{o.status}</Badge></td>
+                  <td style={{ padding:"14px 16px", color:DARK.muted, fontSize:12, whiteSpace:"nowrap" }}>{timeAgo(o.time)}</td>
+                  <td style={{ padding:"14px 16px" }}>
+                    <select value={o.status} onChange={e => updateStatus(o.id, e.target.value)} style={{
+                      background:"rgba(255,255,255,.06)", border:`1px solid ${DARK.border}`,
+                      color:DARK.text, borderRadius:8, padding:"6px 10px", fontSize:12, cursor:"pointer", fontFamily:"inherit",
+                    }}>
+                      {["new","preparing","ready","delivered"].map(s => <option key={s} value={s} style={{ background:DARK.surface }}>{s}</option>)}
+                    </select>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════
+// GENERIC CRUD MODAL
+// ═════════════════════════════════════════════════════════════
+function EditModal({ title, fields, initial, onSave, onClose }) {
+  const [form, setForm] = useState(initial);
+  return (
+    <div style={{
+      position:"fixed", inset:0, zIndex:2000, background:"rgba(0,0,0,.82)",
+      backdropFilter:"blur(12px)", display:"flex", alignItems:"center", justifyContent:"center", padding:20,
+    }} onClick={onClose}>
+      <Card className="p4-scale-in" style={{ padding:36, maxWidth:480, width:"100%", maxHeight:"86vh", overflowY:"auto" }} onClick={e=>e.stopPropagation()}>
+        <h3 style={{ fontWeight:800, fontSize:19, marginBottom:24 }}>{title}</h3>
+        {fields.map(f => (
+          f.type === "select" ? (
+            <Select key={f.key} label={f.label} options={f.options}
+              value={form[f.key]} onChange={e => setForm(v => ({...v,[f.key]:e.target.value}))} />
+          ) : (
+            <Input key={f.key} label={f.label} type={f.type || "text"}
+              value={form[f.key]} onChange={e => setForm(v => ({...v,[f.key]: f.type==="number" ? Number(e.target.value) : e.target.value}))} />
+          )
+        ))}
+        <div style={{ display:"flex", gap:10, marginTop:8 }}>
+          <Btn variant="outline" style={{ flex:1, textAlign:"center" }} onClick={onClose}>Cancel</Btn>
+          <Btn style={{ flex:1, textAlign:"center" }} onClick={() => onSave(form)}>Save Changes</Btn>
+        </div>
+      </Card>
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════
+// PAGE: MENU EDITOR
+// ═════════════════════════════════════════════════════════════
+function MenuPage({ menu, setMenu, showToast }) {
+  const [editing, setEditing] = useState(null);
+  const [adding, setAdding]   = useState(false);
+  const [deleting, setDeleting] = useState(null);
+  const [search, setSearch]   = useState("");
+
+  const filtered = menu.filter(m => m.name.toLowerCase().includes(search.toLowerCase()) || m.restaurant.toLowerCase().includes(search.toLowerCase()));
+
+  const fields = [
+    { key:"name",       label:"Item Name" },
+    { key:"restaurant",label:"Restaurant", type:"select", options:["The Ivory","Swahili Spice","Nairobi Grill","Sakura","Café Matunda","Bella Italia"] },
+    { key:"cat",        label:"Category" },
+    { key:"price",      label:"Price (Ksh)", type:"number" },
+    { key:"status",     label:"Status", type:"select", options:["active","draft"] },
+  ];
+
+  const handleSave = (form) => {
+    if (adding) {
+      setMenu(prev => [...prev, { ...form, id:uid("m"), emoji:"🍽️" }]);
+      showToast("Menu item added");
+    } else {
+      setMenu(prev => prev.map(m => m.id === editing.id ? { ...m, ...form } : m));
+      showToast("Menu item updated");
+    }
+    setEditing(null); setAdding(false);
+  };
+
+  const handleDelete = () => {
+    setMenu(prev => prev.filter(m => m.id !== deleting.id));
+    showToast("Menu item deleted", "error");
+    setDeleting(null);
+  };
+
+  const toggleStatus = (id) => {
+    setMenu(prev => prev.map(m => m.id === id ? {...m, status: m.status === "active" ? "draft" : "active"} : m));
+  };
+
+  return (
+    <div style={{ padding:"32px clamp(16px,3%,40px) 60px" }}>
+      <div className="p4-fade-up" style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:24, flexWrap:"wrap", gap:14 }}>
+        <div>
+          <Eyebrow>Phase 2 Integration</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:24 }}>Menu Editor</h1>
+          <p style={{ color:DARK.muted, fontSize:13, marginTop:4 }}>{menu.length} items across 6 restaurants</p>
+        </div>
+        <Btn onClick={() => setAdding(true)}>+ Add Menu Item</Btn>
+      </div>
+
+      <div style={{ marginBottom:20 }}>
+        <input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Search menu items or restaurants…" style={{
+          width:"100%", maxWidth:360, padding:"11px 16px", borderRadius:10,
+          border:`1px solid ${DARK.border}`, background:"rgba(255,255,255,.05)",
+          color:DARK.text, fontSize:13, outline:"none",
+        }} />
+      </div>
+
+      <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+        {filtered.map((item,i) => (
+          <div key={item.id} className="p4-fade-up" style={{ animationDelay:`${Math.min(i*0.03,0.4)}s` }}>
+            <Card style={{ padding:18, display:"flex", alignItems:"center", gap:16, flexWrap:"wrap" }}>
+              <span style={{ fontSize:30 }}>{item.emoji}</span>
+              <div style={{ flex:1, minWidth:160 }}>
+                <div style={{ fontWeight:700, fontSize:14 }}>{item.name}</div>
+                <div style={{ color:DARK.muted, fontSize:12 }}>{item.restaurant} · {item.cat}</div>
+              </div>
+              <div style={{ color:GOLD, fontWeight:800, minWidth:90 }}>{formatKsh(item.price)}</div>
+              <Toggle checked={item.status === "active"} onChange={() => toggleStatus(item.id)} />
+              <Badge color={STATUS_COLORS[item.status]}>{item.status}</Badge>
+              <div style={{ display:"flex", gap:8 }}>
+                <button onClick={() => setEditing(item)} style={{
+                  background:`${GOLD}18`, border:"none", color:GOLD, padding:"7px 14px",
+                  borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600,
+                }}>Edit</button>
+                <button onClick={() => setDeleting(item)} style={{
+                  background:`${RED}18`, border:"none", color:RED, padding:"7px 14px",
+                  borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600,
+                }}>Delete</button>
+              </div>
+            </Card>
+          </div>
+        ))}
+      </div>
+
+      {(editing || adding) && (
+        <EditModal
+          title={adding ? "Add Menu Item" : "Edit Menu Item"}
+          fields={fields}
+          initial={editing || { name:"", restaurant:"The Ivory", cat:"", price:0, status:"active" }}
+          onSave={handleSave}
+          onClose={() => { setEditing(null); setAdding(false); }}
+        />
+      )}
+      {deleting && (
+        <ConfirmModal
+          title="Delete menu item?"
+          message={`"${deleting.name}" will be permanently removed from ${deleting.restaurant}'s menu.`}
+          onConfirm={handleDelete}
+          onCancel={() => setDeleting(null)}
+        />
+      )}
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════
+// PAGE: EVENTS MANAGER
+// ═════════════════════════════════════════════════════════════
+function EventsPage({ events, setEvents, showToast }) {
+  const [editing, setEditing]   = useState(null);
+  const [adding, setAdding]     = useState(false);
+  const [deleting, setDeleting] = useState(null);
+
+  const fields = [
+    { key:"title",    label:"Event Title" },
+    { key:"cat",      label:"Category", type:"select", options:["Entertainment","Kids","Food","Fashion","Wellness","Culture"] },
+    { key:"date",     label:"Date", type:"date" },
+    { key:"price",    label:"Price (Ksh, 0=free)", type:"number" },
+    { key:"capacity", label:"Capacity", type:"number" },
+    { key:"status",   label:"Status", type:"select", options:["draft","published"] },
+  ];
+
+  const handleSave = (form) => {
+    if (adding) {
+      setEvents(prev => [...prev, { ...form, id:uid("e"), booked:0 }]);
+      showToast("Event created");
+    } else {
+      setEvents(prev => prev.map(e => e.id === editing.id ? { ...e, ...form } : e));
+      showToast("Event updated");
+    }
+    setEditing(null); setAdding(false);
+  };
+
+  const handleDelete = () => {
+    setEvents(prev => prev.filter(e => e.id !== deleting.id));
+    showToast("Event deleted", "error");
+    setDeleting(null);
+  };
+
+  return (
+    <div style={{ padding:"32px clamp(16px,3%,40px) 60px" }}>
+      <div className="p4-fade-up" style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:24, flexWrap:"wrap", gap:14 }}>
+        <div>
+          <Eyebrow>Phase 3 Integration</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:24 }}>Events Manager</h1>
+          <p style={{ color:DARK.muted, fontSize:13, marginTop:4 }}>{events.length} events · {events.filter(e=>e.status==="published").length} published</p>
+        </div>
+        <Btn onClick={() => setAdding(true)}>+ Create Event</Btn>
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(300px,1fr))", gap:16 }}>
+        {events.map((ev,i) => {
+          const pct = ev.capacity ? (ev.booked/ev.capacity)*100 : 0;
+          return (
+            <div key={ev.id} className="p4-fade-up" style={{ animationDelay:`${i*0.05}s` }}>
+              <Card style={{ padding:22 }}>
+                <div style={{ display:"flex", justifyContent:"space-between", marginBottom:12 }}>
+                  <Badge color={CAT_COLORS_4[ev.cat] || GOLD}>{ev.cat}</Badge>
+                  <Badge color={STATUS_COLORS[ev.status]}>{ev.status}</Badge>
+                </div>
+                <h3 style={{ fontWeight:800, fontSize:16, marginBottom:8 }}>{ev.title}</h3>
+                <div style={{ color:DARK.muted, fontSize:12, marginBottom:14 }}>
+                  📅 {ev.date} · {formatKsh(ev.price)}
+                </div>
+                <div style={{ marginBottom:16 }}>
+                  <div style={{ display:"flex", justifyContent:"space-between", fontSize:11, color:DARK.muted, marginBottom:5 }}>
+                    <span>{ev.booked} booked</span><span>{ev.capacity} capacity</span>
+                  </div>
+                  <div style={{ background:"rgba(255,255,255,.08)", borderRadius:4, height:5 }}>
+                    <div style={{ width:`${pct}%`, height:"100%", background:`linear-gradient(90deg,${GOLD},${GOLD_LT})`, borderRadius:4 }} />
+                  </div>
+                </div>
+                <div style={{ display:"flex", gap:8 }}>
+                  <button onClick={() => setEditing(ev)} style={{ flex:1, background:`${GOLD}18`, border:"none", color:GOLD, padding:"8px", borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600 }}>Edit</button>
+                  <button onClick={() => setDeleting(ev)} style={{ flex:1, background:`${RED}18`, border:"none", color:RED, padding:"8px", borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600 }}>Delete</button>
+                </div>
+              </Card>
+            </div>
+          );
+        })}
+      </div>
+
+      {(editing || adding) && (
+        <EditModal
+          title={adding ? "Create Event" : "Edit Event"}
+          fields={fields}
+          initial={editing || { title:"", cat:"Entertainment", date:"", price:0, capacity:50, status:"draft" }}
+          onSave={handleSave}
+          onClose={() => { setEditing(null); setAdding(false); }}
+        />
+      )}
+      {deleting && (
+        <ConfirmModal title="Delete event?" message={`"${deleting.title}" will be permanently removed.`}
+          onConfirm={handleDelete} onCancel={() => setDeleting(null)} />
+      )}
+    </div>
+  );
+}
+const CAT_COLORS_4 = { Entertainment:GOLD, Kids:PINK, Food:EMERALD_LT, Fashion:PURPLE, Wellness:BLUE, Culture:AMBER };
+
+// ═════════════════════════════════════════════════════════════
+// PAGE: GALLERY MANAGER
+// ═════════════════════════════════════════════════════════════
+function GalleryPage({ gallery, setGallery, showToast }) {
+  const [deleting, setDeleting] = useState(null);
+  const [adding, setAdding] = useState(false);
+
+  const approve = (id) => {
+    setGallery(prev => prev.map(g => g.id === id ? {...g, status:"published"} : g));
+    showToast("Media approved & published");
+  };
+  const handleDelete = () => {
+    setGallery(prev => prev.filter(g => g.id !== deleting.id));
+    showToast("Media deleted", "error");
+    setDeleting(null);
+  };
+  const handleUpload = (form) => {
+    setGallery(prev => [...prev, { ...form, id:uid("g"), status:"pending" }]);
+    showToast("Media uploaded — pending approval");
+    setAdding(false);
+  };
+
+  const pending = gallery.filter(g => g.status === "pending");
+  const published = gallery.filter(g => g.status === "published");
+
+  return (
+    <div style={{ padding:"32px clamp(16px,3%,40px) 60px" }}>
+      <div className="p4-fade-up" style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:24, flexWrap:"wrap", gap:14 }}>
+        <div>
+          <Eyebrow>Phase 3 Integration</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:24 }}>Gallery Manager</h1>
+          <p style={{ color:DARK.muted, fontSize:13, marginTop:4 }}>{gallery.length} items · {pending.length} pending approval</p>
+        </div>
+        <Btn onClick={() => setAdding(true)}>+ Upload Media</Btn>
+      </div>
+
+      {pending.length > 0 && (
+        <div style={{ marginBottom:32 }}>
+          <h3 style={{ fontWeight:800, fontSize:15, marginBottom:14, color:AMBER }}>⏳ Pending Approval</h3>
+          <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(240px,1fr))", gap:14 }}>
+            {pending.map(g => (
+              <Card key={g.id} style={{ padding:18, border:`1px solid ${AMBER}33` }}>
+                <div style={{ display:"flex", justifyContent:"space-between", marginBottom:10 }}>
+                  <span style={{ fontSize:28 }}>{g.emoji}</span>
+                  <Badge color={AMBER}>Pending</Badge>
+                </div>
+                <div style={{ fontWeight:700, fontSize:13, marginBottom:4 }}>{g.label}</div>
+                <div style={{ color:DARK.muted, fontSize:11, marginBottom:14 }}>{g.cat} · {g.type}</div>
+                <div style={{ display:"flex", gap:8 }}>
+                  <Btn small color={EMERALD_LT} style={{ flex:1, textAlign:"center" }} onClick={() => approve(g.id)}>Approve</Btn>
+                  <button onClick={() => setDeleting(g)} style={{ background:`${RED}18`, border:"none", color:RED, padding:"8px 14px", borderRadius:50, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600 }}>✕</button>
+                </div>
+              </Card>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <h3 style={{ fontWeight:800, fontSize:15, marginBottom:14 }}>Published ({published.length})</h3>
+      <div style={{ display:"grid", gridTemplateColumns:"repeat(auto-fill,minmax(200px,1fr))", gap:14 }}>
+        {published.map((g,i) => (
+          <div key={g.id} className="p4-fade-up" style={{ animationDelay:`${i*0.04}s` }}>
+            <Card style={{ padding:16 }}>
+              <div style={{ display:"flex", justifyContent:"space-between", marginBottom:8 }}>
+                <span style={{ fontSize:26 }}>{g.emoji}</span>
+                {g.type==="video" && <Badge color={BLUE}>Video</Badge>}
+              </div>
+              <div style={{ fontWeight:700, fontSize:13 }}>{g.label}</div>
+              <div style={{ color:DARK.muted, fontSize:11, marginBottom:12 }}>{g.cat}</div>
+              <button onClick={() => setDeleting(g)} style={{
+                width:"100%", background:`${RED}14`, border:"none", color:RED,
+                padding:"7px", borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:11.5, fontWeight:600,
+              }}>Remove</button>
+            </Card>
+          </div>
+        ))}
+      </div>
+
+      {adding && (
+        <EditModal
+          title="Upload Gallery Media"
+          fields={[
+            { key:"label", label:"Title" },
+            { key:"cat",   label:"Category", type:"select", options:["Pool","Dining","Kids","Shopping","Events","Wellness"] },
+            { key:"type",  label:"Media Type", type:"select", options:["image","video"] },
+          ]}
+          initial={{ label:"", cat:"Events", type:"image", emoji:"🖼️" }}
+          onSave={handleUpload}
+          onClose={() => setAdding(false)}
+        />
+      )}
+      {deleting && (
+        <ConfirmModal title="Remove media?" message={`"${deleting.label}" will be removed from the public gallery.`}
+          onConfirm={handleDelete} onCancel={() => setDeleting(null)} />
+      )}
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════
+// PAGE: OFFERS MANAGER
+// ═════════════════════════════════════════════════════════════
+function OffersPage({ offers, setOffers, showToast }) {
+  const [editing, setEditing]   = useState(null);
+  const [adding, setAdding]     = useState(false);
+  const [deleting, setDeleting] = useState(null);
+
+  const fields = [
+    { key:"title",   label:"Offer Title" },
+    { key:"code",    label:"Promo Code" },
+    { key:"cat",     label:"Category" },
+    { key:"expires", label:"Expiry Date (or 'Ongoing')" },
+    { key:"status",  label:"Status", type:"select", options:["active","expired"] },
+  ];
+
+  const handleSave = (form) => {
+    if (adding) {
+      setOffers(prev => [...prev, { ...form, id:uid("o"), redemptions:0 }]);
+      showToast("Offer created");
+    } else {
+      setOffers(prev => prev.map(o => o.id === editing.id ? { ...o, ...form } : o));
+      showToast("Offer updated");
+    }
+    setEditing(null); setAdding(false);
+  };
+
+  const handleDelete = () => {
+    setOffers(prev => prev.filter(o => o.id !== deleting.id));
+    showToast("Offer deleted", "error");
+    setDeleting(null);
+  };
+
+  return (
+    <div style={{ padding:"32px clamp(16px,3%,40px) 60px" }}>
+      <div className="p4-fade-up" style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:24, flexWrap:"wrap", gap:14 }}>
+        <div>
+          <Eyebrow>Phase 3 Integration</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:24 }}>Offers Manager</h1>
+          <p style={{ color:DARK.muted, fontSize:13, marginTop:4 }}>{offers.reduce((s,o)=>s+o.redemptions,0)} total redemptions</p>
+        </div>
+        <Btn onClick={() => setAdding(true)}>+ Create Offer</Btn>
+      </div>
+
+      <Card style={{ padding:0, overflow:"hidden" }}>
+        <div style={{ overflowX:"auto" }}>
+          <table>
+            <thead>
+              <tr>
+                {["Offer","Code","Category","Expires","Redemptions","Status","Actions"].map(h => (
+                  <th key={h} style={{ textAlign:"left", padding:"14px 16px", color:DARK.muted, fontSize:10.5, fontWeight:700, letterSpacing:"0.08em", borderBottom:`1px solid ${DARK.border}`, whiteSpace:"nowrap" }}>{h.toUpperCase()}</th>
+                ))}
+              </tr>
+            </thead>
+            <tbody>
+              {offers.map(o => (
+                <tr key={o.id} style={{ borderBottom:`1px solid ${DARK.border}` }}>
+                  <td style={{ padding:"14px 16px", fontWeight:700, fontSize:13 }}>{o.title}</td>
+                  <td style={{ padding:"14px 16px", color:GOLD, fontFamily:"monospace", fontWeight:700, fontSize:12.5 }}>{o.code}</td>
+                  <td style={{ padding:"14px 16px", color:DARK.muted, fontSize:12.5 }}>{o.cat}</td>
+                  <td style={{ padding:"14px 16px", color:DARK.muted, fontSize:12.5 }}>{o.expires}</td>
+                  <td style={{ padding:"14px 16px", fontWeight:700 }}>{o.redemptions}</td>
+                  <td style={{ padding:"14px 16px" }}><Badge color={STATUS_COLORS[o.status]} dot>{o.status}</Badge></td>
+                  <td style={{ padding:"14px 16px" }}>
+                    <div style={{ display:"flex", gap:8 }}>
+                      <button onClick={() => setEditing(o)} style={{ background:`${GOLD}18`, border:"none", color:GOLD, padding:"6px 12px", borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:11.5, fontWeight:600 }}>Edit</button>
+                      <button onClick={() => setDeleting(o)} style={{ background:`${RED}18`, border:"none", color:RED, padding:"6px 12px", borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:11.5, fontWeight:600 }}>Delete</button>
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </Card>
+
+      {(editing || adding) && (
+        <EditModal
+          title={adding ? "Create Offer" : "Edit Offer"}
+          fields={fields}
+          initial={editing || { title:"", code:"", cat:"", expires:"Ongoing", status:"active" }}
+          onSave={handleSave}
+          onClose={() => { setEditing(null); setAdding(false); }}
+        />
+      )}
+      {deleting && (
+        <ConfirmModal title="Delete offer?" message={`Promo code "${deleting.code}" will stop working immediately.`}
+          onConfirm={handleDelete} onCancel={() => setDeleting(null)} />
+      )}
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════
+// PAGE: USERS & ROLES
+// ═════════════════════════════════════════════════════════════
+function UsersPage({ users, setUsers, showToast }) {
+  const [editing, setEditing]   = useState(null);
+  const [adding, setAdding]     = useState(false);
+  const [deleting, setDeleting] = useState(null);
+  const [showRoles, setShowRoles] = useState(false);
+
+  const fields = [
+    { key:"name",  label:"Full Name" },
+    { key:"email", label:"Email" },
+    { key:"role",  label:"Role", type:"select", options:Object.keys(ROLE_COLORS) },
+  ];
+
+  const handleSave = (form) => {
+    if (adding) {
+      setUsers(prev => [...prev, { ...form, id:uid("u"), status:"active", lastActive:"just now" }]);
+      showToast("User invited");
+    } else {
+      setUsers(prev => prev.map(u => u.id === editing.id ? { ...u, ...form } : u));
+      showToast("User updated");
+    }
+    setEditing(null); setAdding(false);
+  };
+
+  const handleDelete = () => {
+    setUsers(prev => prev.filter(u => u.id !== deleting.id));
+    showToast("User removed", "error");
+    setDeleting(null);
+  };
+
+  const toggleStatus = (id) => {
+    setUsers(prev => prev.map(u => u.id === id ? {...u, status: u.status==="active"?"inactive":"active"} : u));
+  };
+
+  return (
+    <div style={{ padding:"32px clamp(16px,3%,40px) 60px" }}>
+      <div className="p4-fade-up" style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:24, flexWrap:"wrap", gap:14 }}>
+        <div>
+          <Eyebrow>Staff Management</Eyebrow>
+          <h1 style={{ fontWeight:900, fontSize:24 }}>Users & Roles</h1>
+          <p style={{ color:DARK.muted, fontSize:13, marginTop:4 }}>{users.length} staff accounts</p>
+        </div>
+        <div style={{ display:"flex", gap:10 }}>
+          <Btn variant="outline" onClick={() => setShowRoles(true)}>View Permissions</Btn>
+          <Btn onClick={() => setAdding(true)}>+ Invite User</Btn>
+        </div>
+      </div>
+
+      <div style={{ display:"flex", flexDirection:"column", gap:10 }}>
+        {users.map((u,i) => (
+          <div key={u.id} className="p4-fade-up" style={{ animationDelay:`${i*0.04}s` }}>
+            <Card style={{ padding:18, display:"flex", alignItems:"center", gap:16, flexWrap:"wrap" }}>
+              <div style={{
+                width:42, height:42, borderRadius:"50%",
+                background:`linear-gradient(135deg,${ROLE_COLORS[u.role]},${GOLD_DK})`,
+                display:"flex", alignItems:"center", justifyContent:"center",
+                fontWeight:800, color:"#000", flexShrink:0,
+              }}>{u.name[0]}</div>
+              <div style={{ flex:1, minWidth:180 }}>
+                <div style={{ fontWeight:700, fontSize:14 }}>{u.name}</div>
+                <div style={{ color:DARK.muted, fontSize:12 }}>{u.email}</div>
+              </div>
+              <Badge color={ROLE_COLORS[u.role]}>{u.role}</Badge>
+              <div style={{ color:DARK.muted, fontSize:11.5, minWidth:90 }}>{u.lastActive}</div>
+              <Toggle checked={u.status === "active"} onChange={() => toggleStatus(u.id)} />
+              <div style={{ display:"flex", gap:8 }}>
+                <button onClick={() => setEditing(u)} style={{ background:`${GOLD}18`, border:"none", color:GOLD, padding:"7px 14px", borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600 }}>Edit</button>
+                <button onClick={() => setDeleting(u)} style={{ background:`${RED}18`, border:"none", color:RED, padding:"7px 14px", borderRadius:8, cursor:"pointer", fontFamily:"inherit", fontSize:12, fontWeight:600 }}>Remove</button>
+              </div>
+            </Card>
+          </div>
+        ))}
+      </div>
+
+      {(editing || adding) && (
+        <EditModal
+          title={adding ? "Invite New User" : "Edit User"}
+          fields={fields}
+          initial={editing || { name:"", email:"", role:"Waiter" }}
+          onSave={handleSave}
+          onClose={() => { setEditing(null); setAdding(false); }}
+        />
+      )}
+      {deleting && (
+        <ConfirmModal title="Remove user?" message={`${deleting.name} will lose access to the admin portal immediately.`}
+          onConfirm={handleDelete} onCancel={() => setDeleting(null)} />
+      )}
+
+      {showRoles && (
+        <div style={{
+          position:"fixed", inset:0, zIndex:2000, background:"rgba(0,0,0,.82)",
+          backdropFilter:"blur(12px)", display:"flex", alignItems:"center", justifyContent:"center", padding:20,
+        }} onClick={() => setShowRoles(false)}>
+          <Card className="p4-scale-in" style={{ padding:36, maxWidth:560, width:"100%", maxHeight:"80vh", overflowY:"auto" }} onClick={e=>e.stopPropagation()}>
+            <h3 style={{ fontWeight:800, fontSize:19, marginBottom:24 }}>Role Permissions</h3>
+            {Object.entries(ROLE_PERMISSIONS).map(([role, perms]) => (
+              <div key={role} style={{ marginBottom:20, paddingBottom:20, borderBottom:`1px solid ${DARK.border}` }}>
+                <Badge color={ROLE_COLORS[role]}>{role}</Badge>
+                <div style={{ marginTop:10, display:"flex", flexDirection:"column", gap:6 }}>
+                  {perms.map(p => (
+                    <div key={p} style={{ display:"flex", alignItems:"center", gap:8, fontSize:13, color:DARK.muted }}>
+                      <span style={{ color:EMERALD_LT }}>✓</span>{p}
+                    </div>
+                  ))}
+                </div>
+              </div>
+            ))}
+            <Btn style={{ width:"100%", textAlign:"center" }} onClick={() => setShowRoles(false)}>Close</Btn>
+          </Card>
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════
+// PAGE: MESSAGES
+// ═════════════════════════════════════════════════════════════
+function MessagesPage({ messages, setMessages, showToast }) {
+  const [active, setActive] = useState(null);
+  const [deleting, setDeleting] = useState(null);
+
+  const openMessage = (m) => {
+    setActive(m);
+    if (!m.read) setMessages(prev => prev.map(x => x.id === m.id ? {...x, read:true} : x));
+  };
+
+  const handleDelete = () => {
+    setMessages(prev => prev.filter(m => m.id !== deleting.id));
+    showToast("Message deleted", "error");
+    setDeleting(null);
+    setActive(null);
+  };
+
+  const unread = messages.filter(m => !m.read).length;
+
+  return (
+    <div style={{ padding:"32px clamp(16px,3%,40px) 60px" }}>
+      <div className="p4-fade-up" style={{ marginBottom:24 }}>
+        <Eyebrow>Customer Communication</Eyebrow>
+        <h1 style={{ fontWeight:900, fontSize:24 }}>Messages</h1>
+        <p style={{ color:DARK.muted, fontSize:13, marginTop:4 }}>{messages.length} total · {unread} unread</p>
+      </div>
+
+      <div style={{ display:"grid", gridTemplateColumns: active ? "1fr 1.4fr" : "1fr", gap:20 }} className="p4-messages-grid">
+        {/* List */}
+        <div style={{ display:"flex", flexDirection:"column", gap:8 }}>
+          {messages.map((m,i) => (
+            <div key={m.id} className="p4-fade-up" style={{ animationDelay:`${i*0.04}s` }}>
+              <Card hover onClick={() => openMessage(m)} style={{
+                padding:18,
+                border: active?.id === m.id ? `1px solid ${GOLD}55` : `1px solid ${DARK.border}`,
+                position:"relative",
+              }}>
+                {!m.read && <div style={{ position:"absolute", top:18, right:18, width:8, height:8, borderRadius:"50%", background:RED }} />}
+                <div style={{ display:"flex", justifyContent:"space-between", marginBottom:6 }}>
+                  <span style={{ fontWeight: m.read ? 500 : 800, fontSize:13.5 }}>{m.name}</span>
+                  <span style={{ color:DARK.muted, fontSize:11 }}>{timeAgo(m.time)}</span>
+                </div>
+                <div style={{ color: m.read ? DARK.muted : GOLD, fontSize:12.5, fontWeight:m.read?400:700, marginBottom:4 }}>{m.subject}</div>
+                <div style={{ color:DARK.muted, fontSize:12, overflow:"hidden", textOverflow:"ellipsis", whiteSpace:"nowrap" }}>{m.message}</div>
+              </Card>
+            </div>
+          ))}
+        </div>
+
+        {/* Detail */}
+        {active && (
+          <div className="p4-slide-r">
+            <Card style={{ padding:32 }}>
+              <div style={{ display:"flex", justifyContent:"space-between", alignItems:"flex-start", marginBottom:20 }}>
+                <div>
+                  <h3 style={{ fontWeight:800, fontSize:19, marginBottom:6 }}>{active.subject}</h3>
+                  <div style={{ color:DARK.muted, fontSize:13 }}>
+                    From <strong style={{ color:DARK.text }}>{active.name}</strong> · {active.email}
+                  </div>
+                </div>
+                <button onClick={() => setActive(null)} style={{ background:"none", border:"none", color:DARK.muted, fontSize:20, cursor:"pointer" }}>✕</button>
+              </div>
+              <div style={{ color:DARK.muted, fontSize:11, marginBottom:20 }}>{timeAgo(active.time)}</div>
+              <p style={{ lineHeight:1.85, fontSize:14.5, marginBottom:32, color:DARK.text }}>{active.message}</p>
+              <div style={{ display:"flex", gap:10 }}>
+                <Btn onClick={() => showToast("Reply sent (demo)")}>Reply via Email</Btn>
+                <Btn variant="outline" color={RED} onClick={() => setDeleting(active)}>Delete</Btn>
+              </div>
+            </Card>
+          </div>
+        )}
+      </div>
+
+      {deleting && (
+        <ConfirmModal title="Delete message?" message="This message will be permanently removed from your inbox."
+          onConfirm={handleDelete} onCancel={() => setDeleting(null)} />
+      )}
+
+      <style>{`@media(max-width:880px){ .p4-messages-grid{ grid-template-columns:1fr !important; } }`}</style>
+    </div>
+  );
+}
+
+// ═════════════════════════════════════════════════════════════
+// PAGE: SETTINGS
+// ═════════════════════════════════════════════════════════════
+function SettingsPage({ settings, setSettings, showToast }) {
+  const [form, setForm] = useState(settings);
+
+  const save = () => {
+    setSettings(form);
+    showToast("Settings saved successfully");
+  };
+
+  return (
+    <div style={{ padding:"32px clamp(16px,3%,40px) 60px", maxWidth:760 }}>
+      <div className="p4-fade-up" style={{ marginBottom:32 }}>
+        <Eyebrow>Site Configuration</Eyebrow>
+        <h1 style={{ fontWeight:900, fontSize:24 }}>Settings</h1>
+      </div>
+
+      <Card style={{ padding:28, marginBottom:20 }}>
+        <h3 style={{ fontWeight:800, fontSize:15, marginBottom:20 }}>🖼️ Homepage Banner</h3>
+        <Input label="Banner Headline" value={form.bannerHeadline} onChange={e=>setForm(v=>({...v,bannerHeadline:e.target.value}))} />
+        <Input label="Banner Subtext" value={form.bannerSubtext} onChange={e=>setForm(v=>({...v,bannerSubtext:e.target.value}))} />
+        <div style={{ display:"flex", alignItems:"center", gap:12, marginTop:4 }}>
+          <Toggle checked={form.bannerActive} onChange={v=>setForm(f=>({...f,bannerActive:v}))} />
+          <span style={{ fontSize:13, color:DARK.muted }}>Show promotional banner on homepage</span>
+        </div>
+      </Card>
+
+      <Card style={{ padding:28, marginBottom:20 }}>
+        <h3 style={{ fontWeight:800, fontSize:15, marginBottom:20 }}>📞 Contact Information</h3>
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14 }}>
+          <Input label="Phone Number" value={form.phone} onChange={e=>setForm(v=>({...v,phone:e.target.value}))} />
+          <Input label="Email Address" value={form.email} onChange={e=>setForm(v=>({...v,email:e.target.value}))} />
+        </div>
+        <Input label="Physical Address" value={form.address} onChange={e=>setForm(v=>({...v,address:e.target.value}))} />
+      </Card>
+
+      <Card style={{ padding:28, marginBottom:20 }}>
+        <h3 style={{ fontWeight:800, fontSize:15, marginBottom:20 }}>🕗 Opening Hours</h3>
+        <div style={{ display:"grid", gridTemplateColumns:"1fr 1fr", gap:14 }}>
+          <Input label="Opening Time" type="time" value={form.openTime} onChange={e=>setForm(v=>({...v,openTime:e.target.value}))} />
+          <Input label="Closing Time" type="time" value={form.closeTime} onChange={e=>setForm(v=>({...v,closeTime:e.target.value}))} />
+        </div>
+      </Card>
+
+      <Card style={{ padding:28, marginBottom:28 }}>
+        <h3 style={{ fontWeight:800, fontSize:15, marginBottom:20 }}>🎨 Theme</h3>
+        <div style={{ display:"flex", gap:14 }}>
+          {[
+            { name:"Gold & Black",   c1:GOLD, c2:"#0A0A0A" },
+            { name:"Emerald & Black",c1:EMERALD, c2:"#0A0A0A" },
+            { name:"Gold & Light",   c1:GOLD, c2:"#F7F5EF" },
+          ].map(t => (
+            <button key={t.name} onClick={() => setForm(v=>({...v,theme:t.name}))} style={{
+              flex:1, padding:16, borderRadius:12, cursor:"pointer", fontFamily:"inherit",
+              border:`2px solid ${form.theme===t.name?GOLD:DARK.border}`,
+              background:"rgba(255,255,255,.03)",
+            }}>
+              <div style={{ display:"flex", gap:4, marginBottom:10, justifyContent:"center" }}>
+                <div style={{ width:20, height:20, borderRadius:"50%", background:t.c1 }} />
+                <div style={{ width:20, height:20, borderRadius:"50%", background:t.c2, border:`1px solid ${DARK.border}` }} />
+              </div>
+              <div style={{ fontSize:11.5, color:DARK.text, textAlign:"center" }}>{t.name}</div>
+            </button>
+          ))}
+        </div>
+      </Card>
+
+      <Btn onClick={save} style={{ width:"100%", textAlign:"center" }}>Save All Settings</Btn>
+    </div>
+  );
+}
+
+// ─────────────────────────────────────────────────────────────
+// ROOT APP
+// ─────────────────────────────────────────────────────────────
+export default function App() {
+  const [user, setUser]   = useState(null);
+  const [page, setPage]   = useState("overview");
+  const [mobileOpen, setMobileOpen] = useState(false);
+  const [toast, setToast] = useState(null);
+
+  const [orders, setOrders]     = useState(SEED_ORDERS);
+  const [menu, setMenu]         = useState(SEED_MENU);
+  const [events, setEvents]     = useState(SEED_EVENTS);
+  const [gallery, setGallery]   = useState(SEED_GALLERY);
+  const [offers, setOffers]     = useState(SEED_OFFERS);
+  const [users, setUsers]       = useState(SEED_USERS);
+  const [messages, setMessages] = useState(SEED_MESSAGES);
+  const [settings, setSettings] = useState({
+    bannerHeadline:"Summer Sale — Up to 40% Off",
+    bannerSubtext:"Valid through August 31st across all participating stores",
+    bannerActive:true,
+    phone:"+254 700 123 456",
+    email:"hello@matundamall.co.ke",
+    address:"Westlands, Nairobi, Kenya",
+    openTime:"08:00",
+    closeTime:"22:00",
+    theme:"Gold & Black",
+  });
+
+  const showToast = useCallback((message, type="success") => setToast({ message, type, key:Date.now() }), []);
+
+  if (!user) return (
+    <div style={{ fontFamily:'"SF Pro Display","Inter",-apple-system,sans-serif' }}>
+      <style>{GLOBAL_CSS}</style>
+      <LoginScreen onLogin={setUser} />
+    </div>
+  );
+
+  const pages = {
+    overview: <OverviewPage orders={orders} events={events} messages={messages} users={users} />,
+    orders:   <OrdersPage orders={orders} setOrders={setOrders} showToast={showToast} />,
+    menu:     <MenuPage menu={menu} setMenu={setMenu} showToast={showToast} />,
+    events:   <EventsPage events={events} setEvents={setEvents} showToast={showToast} />,
+    gallery:  <GalleryPage gallery={gallery} setGallery={setGallery} showToast={showToast} />,
+    offers:   <OffersPage offers={offers} setOffers={setOffers} showToast={showToast} />,
+    users:    <UsersPage users={users} setUsers={setUsers} showToast={showToast} />,
+    messages: <MessagesPage messages={messages} setMessages={setMessages} showToast={showToast} />,
+    settings: <SettingsPage settings={settings} setSettings={setSettings} showToast={showToast} />,
+  };
+
+  return (
+    <div style={{
+      minHeight:"100vh", background:DARK.bg, color:DARK.text,
+      fontFamily:'"SF Pro Display","Inter",-apple-system,BlinkMacSystemFont,sans-serif',
+      display:"flex",
+    }}>
+      <style>{GLOBAL_CSS}</style>
+
+      <Sidebar page={page} setPage={setPage} user={user} onLogout={() => setUser(null)}
+        messageCount={messages.filter(m=>!m.read).length}
+        mobileOpen={mobileOpen} setMobileOpen={setMobileOpen} />
+
+      <div style={{ flex:1, marginLeft:248 }} className="p4-main">
+        <TopHeader page={page} setMobileOpen={setMobileOpen} />
+        {pages[page]}
+      </div>
+
+      {toast && <Toast key={toast.key} message={toast.message} type={toast.type} onClose={() => setToast(null)} />}
+
+      <style>{`@media(max-width:880px){ .p4-main{ margin-left:0 !important; } }`}</style>
+    </div>
+  );
+}
